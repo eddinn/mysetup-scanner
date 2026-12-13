@@ -214,12 +214,18 @@ class KeepHistory(unittest.TestCase):
     def test_a_folder_that_cannot_be_written_changes_nothing(self) -> None:
         if os.geteuid() == 0:
             self.skipTest("root writes anywhere")
-        self.repository.chmod(0o555)
-        self.addCleanup(self.repository.chmod, 0o755)
-        result = self.run_tool()
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("Nothing can be written", result.stderr)
-        self.assertEqual(self.commits(), [])
+        # The folder itself, and Git's folder in it (one made with sudo, say).
+        for folder in (self.repository, self.repository / ".git"):
+            with self.subTest(folder=folder.name):
+                folder.chmod(0o555)
+                try:
+                    result = self.run_tool()
+                finally:
+                    folder.chmod(0o755)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Nothing can be written", result.stderr)
+                self.assertEqual(self.commits(), [])
+                self.assertFalse((self.repository / "report.txt").exists())
 
     def test_the_app_is_run_in_the_terminal_with_no_input(self) -> None:
         app = self.folder / "mysetup-scan"

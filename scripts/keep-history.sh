@@ -30,7 +30,7 @@ fail() {
     exit "$1"
 }
 
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(unset CDPATH; cd "$(dirname "$0")" && pwd)
 scanner=$here/mysetup-scan.sh
 repository=''
 while [ $# -gt 0 ]; do
@@ -55,7 +55,7 @@ done
 command -v git >/dev/null 2>&1 || fail 2 'Git is not installed.'
 [ -f "$scanner" ] || fail 2 "There is no scan at $scanner."
 not_ready="$repository is not a Git repository of its own. Make it one first: git init \"$repository\""
-top=$(cd "$repository" 2>/dev/null && pwd -P) || fail 2 "$not_ready"
+top=$(unset CDPATH; cd "$repository" 2>/dev/null && pwd -P) || fail 2 "$not_ready"
 # The folder itself, not the top of a repository it is in (a home folder kept in Git, say), where report.txt would go into
 # that other repository and its commits.
 cdup=$(git -C "$top" rev-parse --show-cdup) || fail 2 "$not_ready"
@@ -76,8 +76,11 @@ case $lock in
     *) lock=$top/$lock ;;
 esac
 # One run at a time: a run that is still going commits what changed, so this one is not needed. A lock older than an hour
-# was left by a run that was cut off (a power cut, say) and is taken over.
+# was left by a run that was cut off (a power cut, say) and is taken over. Two runs that take over the same old lock at the
+# same moment can both go on; the worst then is that one fails on Git's own lock, says so, and the next run commits.
 if ! mkdir "$lock" 2>/dev/null; then
+    # No lock to wait for, so the folder could not be written: a Git folder made with sudo, say, or a full disk.
+    [ -d "$lock" ] || fail 1 "Nothing can be written in Git's folder of $top, so report.txt is unchanged."
     [ -n "$(find "$lock" -prune -mmin +60 2>/dev/null)" ] || exit 0
     rmdir "$lock" 2>/dev/null
     mkdir "$lock" 2>/dev/null || exit 0

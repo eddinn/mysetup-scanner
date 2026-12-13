@@ -12,8 +12,8 @@ function Assert-That([bool]$Condition, [string]$What) {
     if ($Condition) { Write-Output "ok   $What" } else { Write-Output "FAIL $What"; $script:Failures++ }
 }
 
-# Spaces and letters beyond ASCII in every path, as in a member's own folders (C:\Users\Björn); built from their codes, so this
-# file stays ASCII for Windows PowerShell 5.1.
+# Spaces and letters beyond ASCII in every path, as in a member's own folders (a user folder with an o with two dots, say),
+# built from their codes, so this file stays ASCII for Windows PowerShell 5.1.
 $Folder = Join-Path ([IO.Path]::GetTempPath()) ("keep history Bj$([char]0xF6)rn $([char]0xC5)sa-" + [guid]::NewGuid().ToString('N'))
 $Repository = Join-Path $Folder 'my history'
 $null = New-Item -ItemType Directory -Path $Repository
@@ -141,10 +141,14 @@ try {
     & git -C $Locked config user.name 'Test Member'
     & git -C $Locked config user.email 'member@example.org'
     $Me = '*' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $null = & icacls $Locked /deny "${Me}:(WD,AD)"
-    $Result = Invoke-Tool @('-Scanner', "`"$Scan`"") $Locked
-    $null = & icacls $Locked /remove:d $Me
-    Assert-That (($Result.Code -eq 1) -and $Result.Err.Contains('Nothing can be written')) "a folder that cannot be written changes nothing ($($Result.Err.Trim()))"
+    # The folder itself, and Git's folder in it (one made as administrator, say).
+    foreach ($Denied in $Locked, (Join-Path $Locked '.git')) {
+        $null = & icacls $Denied /deny "${Me}:(WD,AD)"
+        $Result = Invoke-Tool @('-Scanner', "`"$Scan`"") $Locked
+        $null = & icacls $Denied /remove:d $Me
+        Assert-That (($Result.Code -eq 1) -and $Result.Err.Contains('Nothing can be written') -and
+            -not (Test-Path -LiteralPath (Join-Path $Locked 'report.txt'))) "a folder that cannot be written changes nothing ($(Split-Path -Leaf $Denied))"
+    }
 
     $Plain = Join-Path $Folder 'plain'
     $null = New-Item -ItemType Directory -Path $Plain

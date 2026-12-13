@@ -48,7 +48,8 @@ if (-not (Test-Path -LiteralPath $Scanner -PathType Leaf)) { Exit-With 2 "There 
 $Scanner = (Resolve-Path -LiteralPath $Scanner).ProviderPath
 $NotReady = "$Repository is not a Git repository of its own. Make it one first: git init `"$Repository`""
 # The folder as named, never a path read back from Git: Windows PowerShell 5.1 reads a program's output in the console's code
-# page, so a folder such as C:\Users\Björn would come back garbled.
+# page, so a folder named with letters beyond ASCII (a user folder with an o with two dots, say) would come back garbled. This
+# file itself stays ASCII, as 5.1 reads a script without a byte order mark in the ANSI code page.
 $Top = Resolve-Path -LiteralPath $Repository -ErrorAction SilentlyContinue
 if (-not $Top -or -not (Test-Path -LiteralPath $Top.ProviderPath -PathType Container)) { Exit-With 2 $NotReady }
 $Top = $Top.ProviderPath
@@ -70,16 +71,23 @@ $Raw = "$Base.scan"
 $Errors = "$Base.err"
 $NoInput = "$Base.in"
 $New = $Base
-# Relative to the repository as Git names it (.git/keep-history.lock), so no path is read back from Git.
-$Lock = [string](& git -C $Top rev-parse --git-path keep-history.lock)
-if ($LASTEXITCODE -ne 0 -or -not $Lock) { Exit-With 1 'Git could not name its own folder.' }
-if (-not [IO.Path]::IsPathRooted($Lock)) { $Lock = Join-Path $Top $Lock }
+# In the repository's own .git folder, built from the folder as named, so no path is read back from Git. Only a .git that is
+# a file (a worktree, a submodule) needs Git to name the place, which is ASCII for a usual path.
+if (Test-Path -LiteralPath (Join-Path $Top '.git') -PathType Container) { $Lock = Join-Path $Top '.git\keep-history.lock' }
+else {
+    $Lock = [string](& git -C $Top rev-parse --git-path keep-history.lock)
+    if ($LASTEXITCODE -ne 0 -or -not $Lock) { Exit-With 1 'Git could not name its own folder.' }
+    if (-not [IO.Path]::IsPathRooted($Lock)) { $Lock = Join-Path $Top $Lock }
+}
 # One run at a time: a run that is still going commits what changed, so this one is not needed. A lock older than an hour
-# was left by a run that was cut off (a power cut, say) and is taken over.
+# was left by a run that was cut off (a power cut, say) and is taken over. Two runs that take over the same old lock at the
+# same moment can both go on; the worst then is that one fails on Git's own lock, says so, and the next run commits.
 try { $null = New-Item -ItemType Directory -Path $Lock -ErrorAction Stop }
 catch {
     $Held = Get-Item -LiteralPath $Lock -Force -ErrorAction SilentlyContinue
-    if (-not $Held -or $Held.LastWriteTime -gt (Get-Date).AddHours(-1)) { exit 0 }
+    # No lock to wait for, so the folder could not be written: a Git folder made as administrator, say, or a full disk.
+    if (-not $Held) { Exit-With 1 "Nothing can be written in Git's folder of $Top, so report.txt is unchanged." }
+    if ($Held.LastWriteTime -gt (Get-Date).AddHours(-1)) { exit 0 }
     try {
         Remove-Item -LiteralPath $Lock -Force -ErrorAction Stop
         $null = New-Item -ItemType Directory -Path $Lock -ErrorAction Stop

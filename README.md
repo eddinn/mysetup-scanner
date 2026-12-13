@@ -403,15 +403,16 @@ Below, click a line to open its steps.
     | Fedora | `sudo dnf install cronie`, then `sudo systemctl enable --now crond` |
     | Arch Linux | `sudo pacman -S cronie`, then `sudo systemctl enable --now cronie` |
 
-11. Each run that commits, or fails, writes a line about it into `keep-history.log` in the `mysetup` folder; a run with no
-    change writes nothing. To see whether the runs work, read it:
+11. Each run that commits, or fails, writes a line about it at the end of `keep-history.log` in the `mysetup` folder; a run
+    with no change writes nothing. To see whether the runs work, show its last lines, the newest at the bottom:
 
     ```sh
-    cat ~/mysetup/keep-history.log
+    tail -n 5 ~/mysetup/keep-history.log
     ```
 
     `keep-history: committed "MySetup report of 2026-12-13".` is a run that kept a change. A line saying the scan or Git failed
-    is a run that changed nothing: run the line of step 8 yourself to see it again, and the next run tries again.
+    is a run that changed nothing, and the next run tries again; run the line of step 8 yourself to see whether it still
+    fails. To see when the newest line was written, `ls -l ~/mysetup/keep-history.log` shows the date and time.
 
 To read your history, see [Read your history](#read-your-history). To stop the schedule, this line takes the tool's line out of
 your crontab and leaves the rest:
@@ -451,8 +452,8 @@ These steps have not been tried on a real Mac yet. Please tell us how they went.
    crontab -l
    ```
 
-5. Each run that commits, or fails, writes a line about it into `keep-history.log` in the `mysetup` folder, as in step 11 of
-   **Linux and other Unix-like systems**: `cat ~/mysetup/keep-history.log` shows it.
+5. Each run that commits, or fails, writes a line about it at the end of `keep-history.log` in the `mysetup` folder, as in
+   step 11 of **Linux and other Unix-like systems**: `tail -n 5 ~/mysetup/keep-history.log` shows the newest lines.
 
 To stop the schedule, `crontab -l | grep -v keep-history.sh | crontab -` takes the tool's line out of your crontab.
 
