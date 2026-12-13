@@ -298,6 +298,9 @@ scan: `keep-history.sh` for Linux, macOS and other Unix-like systems, and `keep-
 - Nothing is sent anywhere. The repository stays on your computer until you publish it yourself
   ([below](#publish-your-history)). MySetup does not read it: to update your build, paste the newest `report.txt` as in
   [the last steps](#last-paste-it-on-your-build).
+- This history is of your computer's hardware. Your build's own history on MySetup, the revisions you publish there, comes as a
+  Git repository too: on your build's page, open **Revision history**, then **Download the history as a Git repository**, and
+  follow its steps (or use the list in Account settings).
 - Git writes a name and an email address into every commit. The tool stops until you have set both for the repository (the
   `user.name` and `user.email` step below). Otherwise Git would make them up from your computer's user name and the computer's
   own name, which a report never carries.
