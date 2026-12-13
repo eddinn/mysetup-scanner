@@ -681,7 +681,8 @@ read_macos() {
     emit cpu.threads "$(sysctl -n hw.logicalcpu 2>/dev/null)"
     [ -z "$_model" ] || CAP_CPU=available
 
-    # Only these three keys; the "Displays" entries below them hold serial numbers.
+    # Only these three keys; the "Displays" entries below them hold serial numbers. In the order of what they are (by name), as
+    # disks are, so the same graphics give the same report (docs/report-format.md).
     _rows=$(system_profiler SPDisplaysDataType 2>/dev/null | awk -v us="$US" '
         function flush() {
             if (model != "") print model us name us vendor us device
@@ -716,7 +717,7 @@ read_macos() {
         if [ -n "$_vendor" ] && [ -n "$_device" ]; then emit "gpu.$_n.pci" "$_vendor:$_device"; fi
         _n=$((_n + 1))
     done <<EOF
-$_rows
+$(printf '%s\n' "$_rows" | LC_ALL=C sort)
 EOF
     [ "$_n" -eq 0 ] || CAP_GPU=available
 

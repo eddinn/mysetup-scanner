@@ -54,20 +54,38 @@ done
 
 command -v git >/dev/null 2>&1 || fail 2 'Git is not installed.'
 [ -f "$scanner" ] || fail 2 "There is no scan at $scanner."
-top=$(git -C "$repository" rev-parse --show-toplevel 2>/dev/null) ||
-    fail 2 "$repository is not a Git repository. Make it one first: git init \"$repository\""
+not_ready="$repository is not a Git repository of its own. Make it one first: git init \"$repository\""
+top=$(cd "$repository" 2>/dev/null && pwd -P) || fail 2 "$not_ready"
+# The folder itself, not the top of a repository it is in (a home folder kept in Git, say), where report.txt would go into
+# that other repository and its commits.
+cdup=$(git -C "$top" rev-parse --show-cdup) || fail 2 "$not_ready"
+[ -z "$cdup" ] || fail 2 "$not_ready"
 # Only a name and an email set on purpose: otherwise Git makes them up from this computer's user and host names, which a
 # report never carries and a published history would.
 for key in user.name user.email; do
-    git -C "$top" config "$key" >/dev/null ||
+    [ -n "$(git -C "$top" config "$key")" ] ||
         fail 2 "Git has no $key for $top. Set one, for example: git -C \"$top\" config $key \"...\""
 done
 
 raw=$top/.report.txt.$$.scan
 new=$top/.report.txt.$$
 errors=$top/.report.txt.$$.err
-trap 'rm -f "$raw" "$new" "$errors"' EXIT
+lock=$(git -C "$top" rev-parse --git-path keep-history.lock) || fail 1 'Git could not name its own folder.'
+case $lock in
+    /*) ;;
+    *) lock=$top/$lock ;;
+esac
+# One run at a time: a run that is still going commits what changed, so this one is not needed. A lock older than an hour
+# was left by a run that was cut off (a power cut, say) and is taken over.
+if ! mkdir "$lock" 2>/dev/null; then
+    [ -n "$(find "$lock" -prune -mmin +60 2>/dev/null)" ] || exit 0
+    rmdir "$lock" 2>/dev/null
+    mkdir "$lock" 2>/dev/null || exit 0
+fi
+trap 'rm -f "$raw" "$new" "$errors"; rmdir "$lock" 2>/dev/null' EXIT
 trap 'exit 1' HUP INT TERM
+# true, not the special builtin ":": a failed redirection of ":" ends a POSIX shell on the spot, with no message.
+{ true >"$raw"; } 2>/dev/null || fail 1 "Nothing can be written in $top, so report.txt is unchanged."
 
 case $scanner in
     */*) ;;

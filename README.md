@@ -298,12 +298,13 @@ scan: `keep-history.sh` for Linux, macOS and other Unix-like systems, and `keep-
 - Nothing is sent anywhere. The repository stays on your computer until you publish it yourself
   ([below](#publish-your-history)). MySetup does not read it: to update your build, paste the newest `report.txt` as in
   [the last steps](#last-paste-it-on-your-build).
-- Git writes a name and an email address into every commit. The tool stops until you have set both for the repository (step 6
-  below). Otherwise Git would make them up from your computer's user name and the computer's own name, which a report never
-  carries.
+- Git writes a name and an email address into every commit. The tool stops until you have set both for the repository (the
+  `user.name` and `user.email` step below). Otherwise Git would make them up from your computer's user name and the computer's
+  own name, which a report never carries.
 
 The steps use the script. To have the tool run the app instead, give the app's path with `--scanner` (on Windows `-Scanner`)
-before the repository; the tool runs it as with `--cli`, and the app then never sends.
+before the repository; the tool runs it as with `--cli`, and the app then never sends. Keep to one of them: the app and the
+script name themselves in the report and may list graphics in another order, so a switch between them makes a commit of its own.
 
 Below, click a line to open its steps.
 
@@ -383,7 +384,7 @@ Below, click a line to open its steps.
     Run it once only:
 
     ```sh
-    (crontab -l 2>/dev/null; echo '17 * * * * sh "$HOME/mysetup/keep-history.sh" "$HOME/mysetup/history"') | crontab -
+    (crontab -l 2>/dev/null; echo '17 * * * * sh "$HOME/mysetup/keep-history.sh" "$HOME/mysetup/history" >>"$HOME/mysetup/keep-history.log" 2>&1') | crontab -
     ```
 
     Then check that the line is there:
@@ -392,10 +393,25 @@ Below, click a line to open its steps.
     crontab -l
     ```
 
-    It prints `17 * * * * sh "$HOME/mysetup/keep-history.sh" "$HOME/mysetup/history"`. An hour when the computer is off is
-    skipped; nothing is lost, as the next run sees the same hardware. If it says `crontab: command not found`, your system has no
-    cron yet. On Fedora, install it with `sudo dnf install cronie` and start it with `sudo systemctl enable --now crond`. On Arch
-    Linux, `sudo pacman -S cronie` and `sudo systemctl enable --now cronie`. Then run the first line of this step again.
+    It prints the line you added. An hour when the computer is off is skipped; nothing is lost, as the next run sees the same
+    hardware. If it says `crontab: command not found`, your system has no cron yet: install it with the lines for your system,
+    then run the first line of this step again.
+
+    | System | Lines |
+    |---|---|
+    | Debian, Ubuntu, Linux Mint | `sudo apt install cron` |
+    | Fedora | `sudo dnf install cronie`, then `sudo systemctl enable --now crond` |
+    | Arch Linux | `sudo pacman -S cronie`, then `sudo systemctl enable --now cronie` |
+
+11. Each run that commits, or fails, writes a line about it into `keep-history.log` in the `mysetup` folder; a run with no
+    change writes nothing. To see whether the runs work, read it:
+
+    ```sh
+    cat ~/mysetup/keep-history.log
+    ```
+
+    `keep-history: committed "MySetup report of 2026-12-13".` is a run that kept a change. A line saying the scan or Git failed
+    is a run that changed nothing: run the line of step 8 yourself to see it again, and the next run tries again.
 
 To read your history, see [Read your history](#read-your-history). To stop the schedule, this line takes the tool's line out of
 your crontab and leaves the rest:
@@ -426,7 +442,7 @@ These steps have not been tried on a real Mac yet. Please tell us how they went.
    Run it once only:
 
    ```sh
-   (crontab -l 2>/dev/null; echo '17 * * * * sh "$HOME/mysetup/keep-history.sh" "$HOME/mysetup/history"') | crontab -
+   (crontab -l 2>/dev/null; echo '17 * * * * sh "$HOME/mysetup/keep-history.sh" "$HOME/mysetup/history" >>"$HOME/mysetup/keep-history.log" 2>&1') | crontab -
    ```
 
    If macOS asks whether Terminal may administer your computer, click **OK**. Then check that the line is there:
@@ -434,6 +450,9 @@ These steps have not been tried on a real Mac yet. Please tell us how they went.
    ```sh
    crontab -l
    ```
+
+5. Each run that commits, or fails, writes a line about it into `keep-history.log` in the `mysetup` folder, as in step 11 of
+   **Linux and other Unix-like systems**: `cat ~/mysetup/keep-history.log` shows it.
 
 To stop the schedule, `crontab -l | grep -v keep-history.sh | crontab -` takes the tool's line out of your crontab.
 
@@ -529,6 +548,15 @@ To stop the schedule, `crontab -l | grep -v keep-history.sh | crontab -` takes t
 
     The last line prints the task with the state `Ready`. To try it now rather than tomorrow, run
     `Start-ScheduledTask -TaskName 'MySetup history'`. A PowerShell window may show for a moment while it runs.
+
+12. To see whether the runs work, ask Task Scheduler how the last one went:
+
+    ```powershell
+    Get-ScheduledTaskInfo -TaskName 'MySetup history'
+    ```
+
+    `LastTaskResult` is `0` when the last run committed a change or found none. `1` means the scan or Git failed and nothing
+    changed, and `2` that the repository is not ready: run the line of step 9 yourself to see why. The next run tries again.
 
 To stop the schedule, this line removes the task:
 
@@ -662,7 +690,7 @@ Windows, step 8). On GitHub:
    git -C ~/mysetup/history push -u origin main
    ```
 
-   If you made the repository without `-b main` (step 6), write `master` instead of `main`.
+   If you made the repository without `-b main` (the `git init` step), write `master` instead of `main`.
 
 4. Later, push again to publish what has changed since:
 
@@ -685,7 +713,7 @@ On Windows, write `"$HOME\mysetup\history"` instead of `~/mysetup/history`.
 | FreeBSD | `sysctl`, `pciconf`, `kenv`, `geom` | `dmidecode` and root for memory modules | No |
 | OpenBSD, NetBSD, illumos | `sysctl` or their own tools | `dmidecode` and root for memory modules | No: the basics only |
 
-The Unix script itself needs only `sh`, `awk`, `tr`, `uname` and `id`. Everything else is optional and tried in order. When
+The Unix script itself needs only `sh`, `awk`, `tr`, `uname`, `id` and `sort`. Everything else is optional and tried in order. When
 something is missing, the script prints the exact install command for your system and leaves it to you. It installs nothing.
 
 `--with-root` uses `dmidecode` through `sudo` or `doas` to read memory modules where they cannot be read otherwise. It is never
@@ -730,8 +758,10 @@ python3 -B tests/validate_report.py report.txt
 sources are full of planted serial numbers, hostnames and addresses, none of which may reach the report; it runs under every shell
 (dash, bash in POSIX mode, BusyBox sh, zsh, ksh, mksh, yash) and awk it finds. The last two lines scan the computer you are on and
 check its report against [docs/report-format.md](docs/report-format.md); inside WSL the script declines, as it does for members.
-`test_keep_history.py` runs the history tool with a made-up scan in a throwaway repository: a first commit, an unchanged run, a
-change, a scan that fails or stops halfway, a commit that fails, a Git that converts line endings, and the refusals.
+`test_keep_history.py` runs the history tool with a made-up scan in a throwaway repository whose path has spaces and letters
+beyond ASCII: a first commit, an unchanged run, a change, a scan that fails or stops halfway, a commit that fails, a Git that
+converts line endings, one run at a time, an app that must get no input, and the refusals (no repository, a folder inside
+another repository, no name or email, a folder that cannot be written).
 
 **Windows, in PowerShell:**
 

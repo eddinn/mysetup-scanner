@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -26,9 +27,10 @@ mysetup-report-end
 
 class KeepHistory(unittest.TestCase):
     def setUp(self) -> None:
-        self.folder = Path(tempfile.mkdtemp(prefix="keep-history-"))
+        # Spaces and letters beyond ASCII in every path, as in a member's own folders.
+        self.folder = Path(tempfile.mkdtemp(prefix="keep history Åsa-"))
         self.addCleanup(shutil.rmtree, self.folder)
-        self.repository = self.folder / "history"
+        self.repository = self.folder / "my history"
         self.repository.mkdir()
         # A Git of its own: no global or system settings of whoever runs the tests.
         self.environment = {
@@ -63,8 +65,9 @@ class KeepHistory(unittest.TestCase):
         self.status.write_text(f"{status}\n")
 
     def run_tool(self, *arguments: str, scanner: Path | None = None) -> subprocess.CompletedProcess:
+        # An answer waits on the tool's input: the scan must never get it (the app would send).
         return subprocess.run(["sh", str(TOOL), "--scanner", str(scanner or self.scan), str(self.repository), *arguments],
-                              env=self.environment, capture_output=True, text=True, timeout=60)
+                              env=self.environment, input="y\n", capture_output=True, text=True, timeout=60)
 
     def commits(self) -> list[str]:
         if subprocess.run(["git", "-C", str(self.repository), "rev-parse", "--verify", "--quiet", "HEAD"],
@@ -165,15 +168,63 @@ class KeepHistory(unittest.TestCase):
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 2)
         self.assertIn("git init", result.stderr)
-        self.git("config", "--unset", "user.email")
-        result = self.run_tool()
+        missing = self.folder / "missing"
+        result = subprocess.run(["sh", str(TOOL), "--scanner", str(self.scan), str(missing)], env=self.environment,
+                                capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 2)
-        self.assertIn("user.email", result.stderr)
-        self.assertEqual(self.commits(), [], "Git never makes up a name from this computer's user and host")
+        self.assertIn("git init", result.stderr)
+        for value in (None, ""):
+            with self.subTest(email=value):
+                if value is None:
+                    self.git("config", "--unset", "user.email")
+                else:
+                    self.git("config", "user.email", value)
+                result = self.run_tool()
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("user.email", result.stderr)
+                self.assertEqual(self.commits(), [], "Git never makes up a name from this computer's user and host")
+
+    def test_a_folder_inside_another_repository_is_refused(self) -> None:
+        # A home folder kept in Git, say: report.txt must not go into it.
+        inner = self.repository / "inner"
+        inner.mkdir()
+        result = subprocess.run(["sh", str(TOOL), "--scanner", str(self.scan), str(inner)], env=self.environment,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("git init", result.stderr)
+        self.assertEqual(sorted(p.name for p in self.repository.iterdir()), [".git", "inner"])
+        self.assertEqual(list(inner.iterdir()), [])
+        self.assertEqual(self.commits(), [])
+
+    def test_one_run_at_a_time(self) -> None:
+        lock = self.repository / ".git" / "keep-history.lock"
+        lock.mkdir()
+        result = self.run_tool()
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""), "another run is going")
+        self.assertEqual(self.commits(), [])
+        self.assertTrue(lock.is_dir(), "the other run's lock is left to it")
+        # A lock from a run that was cut off an hour ago is taken over.
+        old = time.time() - 2 * 3600
+        os.utime(lock, (old, old))
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commits(), ["First MySetup report"])
+        self.assertFalse(lock.exists())
+
+    def test_a_folder_that_cannot_be_written_changes_nothing(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("root writes anywhere")
+        self.repository.chmod(0o555)
+        self.addCleanup(self.repository.chmod, 0o755)
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Nothing can be written", result.stderr)
+        self.assertEqual(self.commits(), [])
 
     def test_the_app_is_run_in_the_terminal_with_no_input(self) -> None:
         app = self.folder / "mysetup-scan"
-        app.write_text(self.scan.read_text().replace(f'cat "{self.output}"', f'cat "{self.output}"; read -r line && echo asked >&2'))
+        # It fails the run if it gets an answer.
+        app.write_text(self.scan.read_text().replace(f'cat "{self.output}"', f'cat "{self.output}"; if read -r line; then exit 9; fi'))
         app.chmod(0o755)
         result = self.run_tool("--", "--extra", scanner=app)
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -623,9 +623,10 @@ class Reports(Base):
         self.assertEqual(report.fields["environment"], "physical")
         self.assertEqual(report.fields["cpu.vendor"], "Intel")
         self.assertEqual(report.fields["cpu.cores"], "6")
-        self.assertEqual(report.fields["gpu.0.pci"], "8086:3e9b")
-        self.assertEqual(report.fields["gpu.0.vendor"], "Intel")
-        self.assertEqual(report.fields["gpu.1.model"], "AMD Radeon Pro 5300M")
+        # In the order of what they are: by name, so AMD before Intel.
+        self.assertEqual(report.fields["gpu.0.model"], "AMD Radeon Pro 5300M")
+        self.assertEqual(report.fields["gpu.1.pci"], "8086:3e9b")
+        self.assertEqual(report.fields["gpu.1.vendor"], "Intel")
         self.assertEqual(report.fields["motherboard.model"], "MacBookPro16,1")
         self.assertEqual([report.fields["system.vendor"], report.fields["system.model"]], ["Apple", "MacBookPro16,1"])
         self.assertEqual(report.fields["memory.total_mb"], "16384")
@@ -876,6 +877,23 @@ class Values(Base):
         self.assertEqual(reports[0], reports[1])
         fields = Report(reports[0]).fields
         self.assertEqual((fields["gpu.0.model"], fields["gpu.1.model"]), ("brcm,2712-v3d", "brcm,bcm2712-vc6"))
+
+    def test_mac_graphics_are_in_the_order_of_what_they_are(self) -> None:
+        # system_profiler lists graphics as macOS found them; the same two must give the same report either way round.
+        intel = "    Intel UHD Graphics 630:\n\n      Chipset Model: Intel UHD Graphics 630\n      Vendor: Intel (0x8086)\n      Device ID: 0x3e9b\n"
+        amd = "    AMD Radeon Pro 5300M:\n\n      Chipset Model: AMD Radeon Pro 5300M\n      Vendor: AMD (0x1002)\n      Device ID: 0x7340\n"
+        reports = []
+        for cards in ((intel, amd), (amd, intel)):
+            computer = mac_intel()
+            computer.command("system_profiler", {"SPDisplaysDataType": "Graphics/Displays:\n\n" + "\n".join(cards), "SPMemoryDataType": ""},
+                             default="Serial Number (system): FAKE-SERIAL\n")
+            result = self.scan(computer)
+            self.assertEqual(problems(result.stdout), [])
+            reports.append(result.stdout)
+        self.assertEqual(reports[0], reports[1])
+        fields = Report(reports[0]).fields
+        self.assertEqual((fields["gpu.0.model"], fields["gpu.1.model"]), ("AMD Radeon Pro 5300M", "Intel UHD Graphics 630"))
+        self.assertEqual(fields["gpu.1.pci"], "8086:3e9b")
 
     def test_disk_names_do_not_change_the_order(self) -> None:
         # Linux names disks in the order it finds them, which can change from one start to the next: the same disks must

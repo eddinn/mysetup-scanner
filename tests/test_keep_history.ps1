@@ -12,8 +12,10 @@ function Assert-That([bool]$Condition, [string]$What) {
     if ($Condition) { Write-Output "ok   $What" } else { Write-Output "FAIL $What"; $script:Failures++ }
 }
 
-$Folder = Join-Path ([IO.Path]::GetTempPath()) ("keep-history-" + [guid]::NewGuid().ToString('N'))
-$Repository = Join-Path $Folder 'history'
+# Spaces and letters beyond ASCII in every path, as in a member's own folders (C:\Users\Björn); built from their codes, so this
+# file stays ASCII for Windows PowerShell 5.1.
+$Folder = Join-Path ([IO.Path]::GetTempPath()) ("keep history Bj$([char]0xF6)rn $([char]0xC5)sa-" + [guid]::NewGuid().ToString('N'))
+$Repository = Join-Path $Folder 'my history'
 $null = New-Item -ItemType Directory -Path $Repository
 # A Git of its own: no global or system settings of whoever runs the tests.
 $env:GIT_CONFIG_NOSYSTEM = '1'
@@ -23,18 +25,21 @@ $Output = Join-Path $Folder 'scan-output'
 $Status = Join-Path $Folder 'scan-status'
 $Arguments = Join-Path $Folder 'scan-arguments'
 $Scan = Join-Path $Folder 'mysetup-scan.ps1'
-[IO.File]::WriteAllText($Scan, @"
+# The stand-ins find their files beside themselves: a path written into them would be read in the ANSI or OEM code page.
+[IO.File]::WriteAllText($Scan, @'
 Write-Host 'MySetup scan, made up. It sends nothing anywhere.'
 Write-Host ''
-foreach (`$Line in [IO.File]::ReadAllLines('$Output')) { Write-Output `$Line }
+foreach ($Line in [IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'scan-output'))) { Write-Output $Line }
 Write-Host ''
 Write-Host 'A note, made up.'
-exit ([int][IO.File]::ReadAllText('$Status'))
-"@)
+exit ([int][IO.File]::ReadAllText((Join-Path $PSScriptRoot 'scan-status')))
+'@)
+# The app stand-in fails the run if it gets an answer: the app would send.
 $App = Join-Path $Folder 'mysetup-scan.cmd'
-[IO.File]::WriteAllText($App, "@echo off`r`necho %*> `"$Arguments`"`r`ntype `"$Output`"`r`nexit /b 0`r`n")
+[IO.File]::WriteAllText($App, "@echo off`r`necho %*> `"%~dp0scan-arguments`"`r`ntype `"%~dp0scan-output`"`r`n" +
+    "set ANSWER=`r`nset /p ANSWER=`r`nif defined ANSWER exit /b 9`r`nexit /b 0`r`n")
 
-$Report = "mysetup-report 1`nsource=script-ps1/0.2.0`ntested=yes`nos.family=windows`nstorage.0.model=Samsung SSD 990 PRO 2TB`nmysetup-report-end`n"
+$Report = "mysetup-report 1`nsource=script-ps1/0.3.0`ntested=yes`nos.family=windows`nstorage.0.model=Samsung SSD 990 PRO 2TB`nmysetup-report-end`n"
 
 function Set-Scan([string]$Text, [int]$Code = 0) {
     [IO.File]::WriteAllText($Output, $Text)
@@ -44,9 +49,12 @@ function Set-Scan([string]$Text, [int]$Code = 0) {
 function Invoke-Tool([string[]]$More = @(), [string]$Target = $Repository) {
     $Out = Join-Path $Folder 'tool-out'
     $Err = Join-Path $Folder 'tool-err'
+    # An answer waits on the tool's input: the scan must never get it.
+    $In = Join-Path $Folder 'tool-in'
+    [IO.File]::WriteAllText($In, "y`r`n")
     $Line = "-NoProfile -ExecutionPolicy Bypass -File `"$Tool`" `"$Target`" " + ($More -join ' ')
     $Process = Start-Process -FilePath 'powershell.exe' -ArgumentList $Line -NoNewWindow -Wait -PassThru `
-        -RedirectStandardOutput $Out -RedirectStandardError $Err
+        -RedirectStandardOutput $Out -RedirectStandardError $Err -RedirectStandardInput $In
     return [pscustomobject]@{ Code = $Process.ExitCode; Out = [IO.File]::ReadAllText($Out); Err = [IO.File]::ReadAllText($Err) }
 }
 
@@ -91,9 +99,9 @@ try {
         Assert-That (([IO.File]::ReadAllText($ReportFile) -ceq $Kept) -and (@(Get-Commits).Count -eq 2)) 'and changes nothing'
     }
 
-    Set-Scan $Report.Replace('source=script-ps1/0.2.0', 'source=app/0.3.0')
+    Set-Scan $Report.Replace('source=script-ps1/0.3.0', 'source=app/0.4.0')
     $Result = Invoke-Tool @('-Scanner', "`"$App`"")
-    Assert-That (($Result.Code -eq 0) -and ([IO.File]::ReadAllText($Arguments).Trim() -ceq '--cli')) 'the app is run in the terminal mode'
+    Assert-That (($Result.Code -eq 0) -and ([IO.File]::ReadAllText($Arguments).Trim() -ceq '--cli')) "the app is run in the terminal mode, with no input ($($Result.Err.Trim()))"
     Assert-That (@(Get-Commits).Count -eq 3) 'and its report committed'
 
     # Without -Scanner: mysetup-scan.ps1 beside the tool.
@@ -115,13 +123,48 @@ try {
     & git -C $Repository config --unset core.autocrlf
     & git -C $Repository config --unset core.safecrlf
 
+    # One run at a time; a lock left by a run that was cut off an hour ago is taken over.
+    $Lock = Join-Path $Repository '.git\keep-history.lock'
+    $null = New-Item -ItemType Directory -Path $Lock
+    Set-Scan $Report.Replace('tested=yes', 'tested=locked')
+    $Count = @(Get-Commits).Count
+    $Result = Invoke-Tool @('-Scanner', "`"$Scan`"")
+    Assert-That (($Result.Code -eq 0) -and ($Result.Out -eq '') -and ($Result.Err -eq '') -and (@(Get-Commits).Count -eq $Count) -and
+        (Test-Path -LiteralPath $Lock)) 'a run while another is going does nothing and leaves its lock'
+    (Get-Item -LiteralPath $Lock -Force).LastWriteTime = (Get-Date).AddHours(-2)
+    $Result = Invoke-Tool @('-Scanner', "`"$Scan`"")
+    Assert-That (($Result.Code -eq 0) -and (@(Get-Commits).Count -eq $Count + 1) -and -not (Test-Path -LiteralPath $Lock)) "an old lock is taken over ($($Result.Err.Trim()))"
+
+    # A folder this user may not write in: nothing changes.
+    $Locked = Join-Path $Folder 'locked history'
+    & git init -q $Locked
+    & git -C $Locked config user.name 'Test Member'
+    & git -C $Locked config user.email 'member@example.org'
+    $Me = '*' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $null = & icacls $Locked /deny "${Me}:(WD,AD)"
+    $Result = Invoke-Tool @('-Scanner', "`"$Scan`"") $Locked
+    $null = & icacls $Locked /remove:d $Me
+    Assert-That (($Result.Code -eq 1) -and $Result.Err.Contains('Nothing can be written')) "a folder that cannot be written changes nothing ($($Result.Err.Trim()))"
+
     $Plain = Join-Path $Folder 'plain'
     $null = New-Item -ItemType Directory -Path $Plain
     $Result = Invoke-Tool @('-Scanner', "`"$Scan`"") $Plain
     Assert-That (($Result.Code -eq 2) -and $Result.Err.Contains('git init')) 'a folder that is not a repository is refused'
-    & git -C $Repository config --unset user.email
-    $Result = Invoke-Tool @('-Scanner', "`"$Scan`"")
-    Assert-That (($Result.Code -eq 2) -and $Result.Err.Contains('user.email')) 'a repository without a name and email set is refused'
+    $Result = Invoke-Tool @('-Scanner', "`"$Scan`"") (Join-Path $Folder 'missing')
+    Assert-That (($Result.Code -eq 2) -and $Result.Err.Contains('git init')) 'a folder that does not exist is refused'
+    # A user folder kept in Git, say: report.txt must not go into it.
+    $Inner = Join-Path $Repository 'inner'
+    $null = New-Item -ItemType Directory -Path $Inner
+    $Count = @(Get-Commits).Count
+    $Result = Invoke-Tool @('-Scanner', "`"$Scan`"") $Inner
+    Assert-That (($Result.Code -eq 2) -and $Result.Err.Contains('git init') -and (@(Get-ChildItem -LiteralPath $Inner -Force).Count -eq 0) -and
+        (@(Get-Commits).Count -eq $Count)) 'a folder inside another repository is refused'
+    foreach ($Email in $null, '') {
+        if ($null -eq $Email) { & git -C $Repository config --unset user.email } else { & git -C $Repository config user.email '""' } # How 5.1 passes an empty argument.
+        $Set = [string](& git -C $Repository config --get user.email)
+        $Result = Invoke-Tool @('-Scanner', "`"$Scan`"")
+        Assert-That ((-not $Set) -and ($Result.Code -eq 2) -and $Result.Err.Contains('user.email') -and (@(Get-Commits).Count -eq $Count)) "a repository without an email set is refused ($(if ($null -eq $Email) { 'none' } else { 'empty' }))"
+    }
     $Result = Invoke-Tool @() ''
     Assert-That (($Result.Code -eq 2) -and $Result.Err.Contains('Usage:')) 'no repository is wrong use'
 }
