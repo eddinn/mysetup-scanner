@@ -23,7 +23,7 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'SilentlyContinue'
 
-$Version = '0.2.0'
+$Version = '0.3.0'
 $MaxItems = 64
 $script:Notes = New-Object System.Collections.ArrayList
 

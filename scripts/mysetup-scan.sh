@@ -18,7 +18,7 @@
 
 set -u
 
-VERSION=0.2.0
+VERSION=0.3.0
 MAX_ITEMS=64
 WITH_ROOT=no
 NOTES=''

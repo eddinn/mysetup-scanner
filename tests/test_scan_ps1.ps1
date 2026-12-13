@@ -84,7 +84,7 @@ $Text = Get-ReportText $Original
 
 $Expected = @'
 mysetup-report 1
-source=script-ps1/0.2.0
+source=script-ps1/0.3.0
 tested=yes
 os.family=windows
 os.name=windows

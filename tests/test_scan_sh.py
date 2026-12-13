@@ -276,7 +276,7 @@ def desktop(awk: str | None = None) -> Computer:
 
 
 DESKTOP_REPORT = """mysetup-report 1
-source=script-sh/0.2.0
+source=script-sh/0.3.0
 tested=yes
 os.family=linux
 os.name=debian
@@ -898,7 +898,8 @@ class Behaviour(Base):
     def test_help_version_and_refusals(self) -> None:
         computer = self.keep(desktop())
         self.assertIn("--with-root", computer.run("--help").stdout)
-        self.assertIn("0.2.0", computer.run("--version").stdout)
+        version = re.search(r"^VERSION=(.+)$", SCRIPT.read_text(), re.M).group(1)
+        self.assertEqual(computer.run("--version").stdout, f"mysetup-scan {version}\n")
         refused = computer.run("--nonsense")
         self.assertEqual(refused.returncode, 2)
         self.assertEqual(refused.stdout, "")

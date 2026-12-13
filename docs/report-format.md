@@ -5,7 +5,7 @@ it is plain text a person can read before sending. `tests/validate_report.py` ch
 
 ```
 mysetup-report 1
-source=script-sh/0.2.0
+source=script-sh/0.3.0
 tested=yes
 os.family=linux
 os.name=debian
