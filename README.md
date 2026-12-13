@@ -360,7 +360,8 @@ matcher; it runs in `php artisan tinker` in a checkout of the site (the file say
 
 A release of the scripts starts from a signed tag `v<version>` matching the scripts' version, with its notes in `docs/releases/`.
 The release workflow checks the version, attaches the two scripts and `SHA256SUMS`, attests them and drafts the release, which a
-person reads and publishes. Run by hand on a branch, it does the checks and stops before the attestation and the release. The app's
+person reads and publishes with `gh release edit v<version> --draft=false --latest=false`: the repository's latest release is
+the app's. Run by hand on a branch, it does the checks and stops before the attestation and the release. The app's
 releases start from a tag `app-v<version>` and have their own workflow ([docs/app.md](docs/app.md#releases)).
 
 ## Licence
