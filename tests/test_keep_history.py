@@ -122,6 +122,16 @@ class KeepHistory(unittest.TestCase):
         self.assertEqual(self.run_tool().returncode, 0)
         self.assertEqual((self.repository / "report.txt").read_bytes(), REPORT.encode())
 
+    def test_a_git_that_converts_line_endings_changes_nothing(self) -> None:
+        # Git for Windows' default; it warned on every change before.
+        self.git("config", "core.autocrlf", "true")
+        self.git("config", "core.safecrlf", "true")
+        self.give(REPORT)
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(self.git("show", "HEAD:report.txt").encode(), REPORT.encode())
+
     def test_only_report_txt_is_committed(self) -> None:
         self.run_tool()
         (self.repository / "notes.txt").write_text("my own file\n")

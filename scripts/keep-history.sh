@@ -96,16 +96,17 @@ if [ -f "$top/report.txt" ] && cmp -s "$new" "$top/report.txt"; then
 else
     mv -f "$new" "$top/report.txt" || fail 1 "report.txt could not be written in $top."
 fi
-git -C "$top" add -- report.txt || fail 1 'Git could not add report.txt.'
+# report.txt goes into Git as written: a Git set to convert line endings (core.autocrlf) changes nothing and warns about nothing.
+git -C "$top" -c core.autocrlf=false -c core.safecrlf=false add -- report.txt || fail 1 'Git could not add report.txt.'
 # Against the last commit, not the file: a commit that failed (a signing key that was locked, say) is made next time.
 if git -C "$top" rev-parse --verify --quiet HEAD >/dev/null; then
-    git -C "$top" diff --cached --quiet HEAD -- report.txt && exit 0
-    fields=$(git -C "$top" diff --cached --no-color -U0 HEAD -- report.txt |
+    git -C "$top" -c core.autocrlf=false -c core.safecrlf=false diff --cached --quiet HEAD -- report.txt && exit 0
+    fields=$(git -C "$top" -c core.autocrlf=false -c core.safecrlf=false diff --cached --no-color -U0 HEAD -- report.txt |
         sed -n 's/^[-+]\([a-z][a-z0-9_.]*\)=.*/\1/p' | LC_ALL=C sort -u | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')
     set -- -m "MySetup report of $(date +%Y-%m-%d)" -m "Changed: $fields"
 else
     set -- -m 'First MySetup report'
 fi
-git -C "$top" commit -q "$@" -- report.txt ||
+git -C "$top" -c core.autocrlf=false -c core.safecrlf=false commit -q "$@" -- report.txt ||
     fail 1 'Git could not commit report.txt; it is added, and the next run tries again.'
 git -C "$top" log -1 --format='keep-history: committed "%s".' | cat

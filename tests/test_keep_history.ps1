@@ -105,6 +105,16 @@ try {
     $Tool = $Saved
     Assert-That (($Result.Code -eq 0) -and (@(Get-Commits).Count -eq 4)) "the scan beside the tool is the default ($($Result.Err.Trim()))"
 
+    # Git for Windows converts line endings by default; the report goes in as written, with no warning.
+    & git -C $Repository config core.autocrlf true
+    & git -C $Repository config core.safecrlf true
+    Set-Scan $Report.Replace('tested=yes', 'tested=crlf')
+    $Result = Invoke-Tool @('-Scanner', "`"$Scan`"")
+    Assert-That (($Result.Code -eq 0) -and ($Result.Err -eq '') -and (@(Get-Commits).Count -eq 5)) "a Git that converts line endings changes nothing ($($Result.Err.Trim()))"
+    Assert-That ([IO.File]::ReadAllText($ReportFile) -ceq $Report.Replace('tested=yes', 'tested=crlf')) 'and report.txt keeps LF'
+    & git -C $Repository config --unset core.autocrlf
+    & git -C $Repository config --unset core.safecrlf
+
     $Plain = Join-Path $Folder 'plain'
     $null = New-Item -ItemType Directory -Path $Plain
     $Result = Invoke-Tool @('-Scanner', "`"$Scan`"") $Plain

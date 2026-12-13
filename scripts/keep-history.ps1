@@ -111,15 +111,18 @@ finally {
     foreach ($File in $Raw, $Errors, $NoInput, $New) { Remove-Item -LiteralPath $File -Force -ErrorAction SilentlyContinue }
 }
 
-& git -C $Top add -- report.txt
+# report.txt goes into Git as written, LF and all: Git for Windows converts line endings by default (core.autocrlf true)
+# and warns about it on every change.
+$Bytes = @('-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false')
+& git -C $Top @Bytes add -- report.txt
 if ($LASTEXITCODE -ne 0) { Exit-With 1 'Git could not add report.txt.' }
 # Against the last commit, not the file: a commit that failed (a signing key that was locked, say) is made next time.
 $null = & git -C $Top rev-parse --verify --quiet HEAD
 if ($LASTEXITCODE -eq 0) {
-    & git -C $Top diff --cached --quiet HEAD -- report.txt
+    & git -C $Top @Bytes diff --cached --quiet HEAD -- report.txt
     if ($LASTEXITCODE -eq 0) { exit 0 }
     # Each field once, byte by byte in order, as the other tool's sort gives them.
-    $Fields = [string[]]@(& git -C $Top diff --cached --no-color -U0 HEAD -- report.txt | ForEach-Object {
+    $Fields = [string[]]@(& git -C $Top @Bytes diff --cached --no-color -U0 HEAD -- report.txt | ForEach-Object {
             if ($_ -cmatch '^[-+]([a-z][a-z0-9_.]*)=') { $Matches[1] }
         } | Select-Object -Unique)
     [Array]::Sort($Fields, [StringComparer]::Ordinal)
@@ -128,7 +131,7 @@ if ($LASTEXITCODE -eq 0) {
 else {
     $Message = @('-m', 'First MySetup report')
 }
-& git -C $Top commit -q @Message -- report.txt
+& git -C $Top @Bytes commit -q @Message -- report.txt
 if ($LASTEXITCODE -ne 0) { Exit-With 1 'Git could not commit report.txt; it is added, and the next run tries again.' }
 # The quotes are added here: Windows PowerShell 5.1 drops double quotes inside a program's arguments.
 $Subject = & git -C $Top log -1 --format=%s

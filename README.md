@@ -21,6 +21,9 @@ motherboard, memory and storage, by name only. You check it on your build page b
 The app sends only when you ask it to, only to mysetup.is, and only the report you see. You can copy and paste its report instead,
 as with the script.
 
+To keep your own record of how your computer changes over time, the history tool runs the scan on a schedule and keeps each change
+in a Git repository of your own ([Keep your own history](#keep-your-own-history)).
+
 Below, click a line to open its steps.
 
 ## The app, step by step
@@ -248,12 +251,13 @@ sh mysetup-scan.sh
 
 ### Check a script download
 
-Each release carries the two scripts, `SHA256SUMS`, and GitHub's attestation that these files were built from this repository at
-that release's tag:
+Each release carries the two scripts, the two history tools ([Keep your own history](#keep-your-own-history)), `SHA256SUMS`, and
+GitHub's attestation that these files were built from this repository at that release's tag:
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing
 gh attestation verify mysetup-scan.sh --repo eddinn/mysetup-scanner
+gh attestation verify keep-history.sh --repo eddinn/mysetup-scanner
 ```
 
 MySetup's build page shows each file's SHA-256 too. The scripts are not code-signed yet. The report format is in
@@ -279,6 +283,394 @@ The app, on its page or in the terminal:
 3. Scroll down to **Hardware** and find **Scan this computer**.
 4. Click in the box **Paste your report here** and paste: **Ctrl+V** (on a Mac **Cmd+V**).
 5. Click **Review the report**. Check each part, then click **Add these parts**. Nothing changes in your build until you do.
+
+## Keep your own history
+
+The history tool keeps a record of your computer for you. It runs the scan on a schedule, every hour or every day, and keeps
+every report that differs from the last one in a Git repository of your own: a folder in which Git keeps each version of a file
+with its date. Later, one command shows when each part of your computer changed. The tool is a script of its own, beside the
+scan: `keep-history.sh` for Linux, macOS and other Unix-like systems, and `keep-history.ps1` for Windows.
+
+- The scan itself still writes no files and sends nothing. The history tool writes one file, `report.txt`, in the folder you give
+  it, and commits that file alone.
+- When nothing changed, it makes no commit and prints nothing. A scan that fails or stops halfway changes nothing. A commit that
+  fails is made on the next run.
+- Nothing is sent anywhere. The repository stays on your computer until you publish it yourself
+  ([below](#publish-your-history)). MySetup does not read it: to update your build, paste the newest `report.txt` as in
+  [the last steps](#last-paste-it-on-your-build).
+- Git writes a name and an email address into every commit. The tool stops until you have set both for the repository (step 6
+  below). Otherwise Git would make them up from your computer's user name and the computer's own name, which a report never
+  carries.
+
+The steps use the script. To have the tool run the app instead, give the app's path with `--scanner` (on Windows `-Scanner`)
+before the repository; the tool runs it as with `--cli`, and the app then never sends.
+
+Below, click a line to open its steps.
+
+<details>
+<summary><b>Linux and other Unix-like systems (every hour, with cron)</b></summary>
+
+1. Open a terminal: press **Ctrl**, **Alt** and **T** together, or search your applications for **Terminal**. Paste each line
+   below into it with **Ctrl+Shift+V** and press **Enter** after each.
+2. Check that Git is installed:
+
+   ```sh
+   git --version
+   ```
+
+   It prints a version, such as `git version 2.47.3`. If it says `command not found`, install Git with the line for your system,
+   then run `git --version` again:
+
+   | System | Line |
+   |---|---|
+   | Debian, Ubuntu, Linux Mint | `sudo apt install git` |
+   | Fedora | `sudo dnf install git` |
+   | Arch Linux | `sudo pacman -S git` |
+   | openSUSE | `sudo zypper install git` |
+
+3. Make a folder for the tools, named `mysetup` in your home folder:
+
+   ```sh
+   mkdir -p ~/mysetup
+   ```
+
+4. Go into it:
+
+   ```sh
+   cd ~/mysetup
+   ```
+
+5. Download the scan and the history tool into it, one line at a time. Please read both files before you go on; they are meant
+   to be read:
+
+   ```sh
+   curl -fLO https://github.com/eddinn/mysetup-scanner/releases/download/v0.3.0/mysetup-scan.sh
+   ```
+
+   ```sh
+   curl -fLO https://github.com/eddinn/mysetup-scanner/releases/download/v0.3.0/keep-history.sh
+   ```
+
+6. Make the repository, a folder named `history` inside `mysetup`:
+
+   ```sh
+   git init -b main ~/mysetup/history
+   ```
+
+   It prints `Initialized empty Git repository in /home/you/mysetup/history/.git/`, with your own home folder. If it says
+   `unknown switch 'b'`, your Git is older: run the line again without `-b main`.
+7. Give the repository your name and email address, each in its own line. Put your own between the quotes. Anyone you publish the
+   history to sees them. On GitHub you can keep your address private: under **Settings**, then **Emails**, GitHub gives you an
+   address ending in `users.noreply.github.com` to use here.
+
+   ```sh
+   git -C ~/mysetup/history config user.name "Your Name"
+   ```
+
+   ```sh
+   git -C ~/mysetup/history config user.email "you@example.org"
+   ```
+
+8. Run the tool once. It scans this computer and commits the first report:
+
+   ```sh
+   sh ~/mysetup/keep-history.sh ~/mysetup/history
+   ```
+
+   It prints `keep-history: committed "First MySetup report".`
+9. Run the same line again. This time it prints nothing: nothing changed, so there is nothing to commit.
+10. Make it run by itself every hour, at 17 minutes past. This line adds it to your *crontab*, your list of scheduled commands.
+    Run it once only:
+
+    ```sh
+    (crontab -l 2>/dev/null; echo '17 * * * * sh "$HOME/mysetup/keep-history.sh" "$HOME/mysetup/history"') | crontab -
+    ```
+
+    Then check that the line is there:
+
+    ```sh
+    crontab -l
+    ```
+
+    It prints `17 * * * * sh "$HOME/mysetup/keep-history.sh" "$HOME/mysetup/history"`. An hour when the computer is off is
+    skipped; nothing is lost, as the next run sees the same hardware. If it says `crontab: command not found`, your system has no
+    cron yet. On Fedora, install it with `sudo dnf install cronie` and start it with `sudo systemctl enable --now crond`. On Arch
+    Linux, `sudo pacman -S cronie` and `sudo systemctl enable --now cronie`. Then run the first line of this step again.
+
+To read your history, see [Read your history](#read-your-history). To stop the schedule, this line takes the tool's line out of
+your crontab and leaves the rest:
+
+```sh
+crontab -l | grep -v keep-history.sh | crontab -
+```
+
+</details>
+
+<details>
+<summary><b>Mac (every hour, with cron)</b></summary>
+
+These steps have not been tried on a real Mac yet. Please tell us how they went.
+
+1. Open Terminal: press **Cmd** and the **space bar** together, type **Terminal**, and press **Return**. Paste each line below
+   into it with **Cmd+V** and press **Return** after each.
+2. Check that Git is installed:
+
+   ```sh
+   git --version
+   ```
+
+   If it prints a line starting with `git version`, go on. If a box asks to install the *command line
+   developer tools*, click **Install**, wait until it is done, and run `git --version` again.
+3. Do steps 3 to 9 of **Linux and other Unix-like systems** above: they are the same on a Mac, with **Cmd+V** to paste.
+4. Make it run by itself every hour, at 17 minutes past. This line adds it to your *crontab*, your list of scheduled commands.
+   Run it once only:
+
+   ```sh
+   (crontab -l 2>/dev/null; echo '17 * * * * sh "$HOME/mysetup/keep-history.sh" "$HOME/mysetup/history"') | crontab -
+   ```
+
+   If macOS asks whether Terminal may administer your computer, click **OK**. Then check that the line is there:
+
+   ```sh
+   crontab -l
+   ```
+
+To stop the schedule, `crontab -l | grep -v keep-history.sh | crontab -` takes the tool's line out of your crontab.
+
+</details>
+
+<details>
+<summary><b>Windows (every day, with Task Scheduler)</b></summary>
+
+1. Open PowerShell: press the Windows key, type **PowerShell**, and press **Enter**. Paste each line below into it with a
+   right-click in the window, and press **Enter** after each.
+2. Check that Git is installed:
+
+   ```powershell
+   git --version
+   ```
+
+   It prints a version, such as `git version 2.56.1.windows.2`. If it says `git` is not recognized, install Git with this line,
+   click **Yes** if Windows asks whether to allow it, then close PowerShell, open it again as in step 1, and run `git --version`
+   again:
+
+   ```powershell
+   winget install --id Git.Git -e --source winget
+   ```
+
+3. Download [mysetup-scan.ps1](https://github.com/eddinn/mysetup-scanner/releases/download/v0.3.0/mysetup-scan.ps1) and
+   [keep-history.ps1](https://github.com/eddinn/mysetup-scanner/releases/download/v0.3.0/keep-history.ps1) with your web
+   browser. Please read both files before you go on; they are meant to be read.
+4. Go to your Downloads folder, wherever Windows keeps it:
+
+   ```powershell
+   cd (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+   ```
+
+5. Make a folder for the tools, named `mysetup` in your home folder:
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$HOME\mysetup"
+   ```
+
+6. Move the two files into it. If your browser named one `keep-history (1).ps1` because you downloaded it before, rename it first.
+
+   ```powershell
+   Move-Item mysetup-scan.ps1, keep-history.ps1 "$HOME\mysetup"
+   ```
+
+7. Make the repository, a folder named `history` inside `mysetup`:
+
+   ```powershell
+   git init -b main "$HOME\mysetup\history"
+   ```
+
+   It prints `Initialized empty Git repository in C:/Users/you/mysetup/history/.git/`, with your own user folder.
+8. Give the repository your name and email address, each in its own line. Put your own between the quotes. Anyone you publish the
+   history to sees them. On GitHub you can keep your address private: under **Settings**, then **Emails**, GitHub gives you an
+   address ending in `users.noreply.github.com` to use here.
+
+   ```powershell
+   git -C "$HOME\mysetup\history" config user.name "Your Name"
+   ```
+
+   ```powershell
+   git -C "$HOME\mysetup\history" config user.email "you@example.org"
+   ```
+
+9. Run the tool once. It scans this computer and commits the first report, in a few seconds:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\mysetup\keep-history.ps1" "$HOME\mysetup\history"
+   ```
+
+   It prints `keep-history: committed "First MySetup report".` `-ExecutionPolicy Bypass` lets Windows run the two downloaded
+   scripts for this one run and changes no setting.
+10. Run the same line again. This time it prints nothing: nothing changed, so there is nothing to commit.
+11. Make it run by itself every day. The first three lines below describe the task: what it runs, when (every day at 9 in the
+    morning), and that it runs as soon as the computer is on if it was off at 9, and on battery too. The fourth line hands it to
+    Task Scheduler, under the name **MySetup history**. Run them in this order:
+
+    ```powershell
+    $Action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$HOME\mysetup\keep-history.ps1`" `"$HOME\mysetup\history`""
+    ```
+
+    ```powershell
+    $Trigger = New-ScheduledTaskTrigger -Daily -At 9am
+    ```
+
+    ```powershell
+    $Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    ```
+
+    ```powershell
+    Register-ScheduledTask -TaskName 'MySetup history' -Action $Action -Trigger $Trigger -Settings $Settings
+    ```
+
+    The last line prints the task with the state `Ready`. To try it now rather than tomorrow, run
+    `Start-ScheduledTask -TaskName 'MySetup history'`. A PowerShell window may show for a moment while it runs.
+
+To stop the schedule, this line removes the task:
+
+```powershell
+Unregister-ScheduledTask -TaskName 'MySetup history' -Confirm:$false
+```
+
+</details>
+
+### Read your history
+
+Every commit is one change of your computer. In the terminal or PowerShell where you set it up:
+
+1. The list of changes, newest first, one line each:
+
+   ```sh
+   git -C ~/mysetup/history log --oneline
+   ```
+
+   Each line is a commit, such as `3f2a9c1 MySetup report of 2026-12-13`. Under each commit's title, `git log` without
+   `--oneline` shows which fields changed, such as `Changed: storage.1.model, storage.1.size_bytes`.
+2. What changed in each, newest first:
+
+   ```sh
+   git -C ~/mysetup/history log -p report.txt
+   ```
+
+   A line starting with `-` is what the computer had before, a line starting with `+` what it had after. Press **Space** for more
+   and **q** to quit.
+
+On Windows, write `"$HOME\mysetup\history"` instead of `~/mysetup/history`.
+
+### Sign your history
+
+A signature shows that the commits are yours and unchanged. When the repository is set to sign, the tool's commits are signed
+from then on; earlier commits stay as they were. The scheduled runs happen with no one there to type a passphrase, so these steps
+make a key used for nothing but signing this history, without a passphrase. If you would rather sign with a key of your own that
+has a passphrase, the runs fail while it is locked, and the first run after you unlock it commits what changed.
+
+**Linux and Mac**, in the terminal:
+
+1. Make your `.ssh` folder, if there is none yet, readable by you alone:
+
+   ```sh
+   mkdir -p -m 700 ~/.ssh
+   ```
+
+2. Make the key in it:
+
+   ```sh
+   ssh-keygen -t ed25519 -N "" -C "MySetup history" -f ~/.ssh/mysetup-history
+   ```
+
+3. Tell the repository to sign with it, in three lines:
+
+   ```sh
+   git -C ~/mysetup/history config gpg.format ssh
+   ```
+
+   ```sh
+   git -C ~/mysetup/history config user.signingkey ~/.ssh/mysetup-history.pub
+   ```
+
+   ```sh
+   git -C ~/mysetup/history config commit.gpgsign true
+   ```
+
+4. After the next commit, check that it is signed. This prints `-----BEGIN SSH SIGNATURE-----`:
+
+   ```sh
+   git -C ~/mysetup/history cat-file commit HEAD | grep 'BEGIN SSH SIGNATURE'
+   ```
+
+**Windows**, in PowerShell:
+
+1. Make your `.ssh` folder, if there is none yet:
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$HOME\.ssh"
+   ```
+
+2. Make the key. The `'""'` is right: it is how PowerShell passes an empty passphrase.
+
+   ```powershell
+   ssh-keygen -t ed25519 -N '""' -C "MySetup history" -f "$HOME\.ssh\mysetup-history"
+   ```
+
+3. Tell the repository to sign with it, in three lines:
+
+   ```powershell
+   git -C "$HOME\mysetup\history" config gpg.format ssh
+   ```
+
+   ```powershell
+   git -C "$HOME\mysetup\history" config user.signingkey "$HOME\.ssh\mysetup-history.pub"
+   ```
+
+   ```powershell
+   git -C "$HOME\mysetup\history" config commit.gpgsign true
+   ```
+
+4. After the next commit, check that it is signed. This prints `-----BEGIN SSH SIGNATURE-----`:
+
+   ```powershell
+   git -C "$HOME\mysetup\history" cat-file commit HEAD | Select-String 'BEGIN SSH SIGNATURE'
+   ```
+
+On GitHub, a signed commit shows **Verified** once GitHub knows the key. Open **Settings**, then **SSH and GPG keys**, click
+**New SSH key**, choose **Signing Key** as the key type, and paste the contents of `mysetup-history.pub`. Show it with
+`cat ~/.ssh/mysetup-history.pub`, or on Windows `Get-Content "$HOME\.ssh\mysetup-history.pub"`. The commits' email address must
+be one of your addresses on GitHub, such as the `users.noreply.github.com` one.
+
+### Publish your history
+
+The tool never publishes anything. To publish your history, push the repository to a Git host of your choice whenever you like.
+Everyone who can see it there sees each report, which carries your computer's hardware by name and never a serial number, user
+name, computer name or address. They also see the date of each change, and the name and email address you set in step 7 (on
+Windows, step 8). On GitHub:
+
+1. On github.com, click **+** at the top, then **New repository**. Name it, for example, `mysetup-history`. Choose **Public** or
+   **Private**, leave everything else as it is (no README), and click **Create repository**.
+2. Tell your repository where it goes. Put your GitHub user name in place of `YOU`:
+
+   ```sh
+   git -C ~/mysetup/history remote add origin https://github.com/YOU/mysetup-history.git
+   ```
+
+3. Push it. Git asks you to sign in to GitHub the first time; on Windows, a window opens for that.
+
+   ```sh
+   git -C ~/mysetup/history push -u origin main
+   ```
+
+   If you made the repository without `-b main` (step 6), write `master` instead of `main`.
+
+4. Later, push again to publish what has changed since:
+
+   ```sh
+   git -C ~/mysetup/history push
+   ```
+
+On Windows, write `"$HOME\mysetup\history"` instead of `~/mysetup/history`.
 
 ## What the script needs
 
@@ -327,29 +719,35 @@ which need GitHub's runners, run there ([`.github/workflows/scripts.yml`](.githu
 **Linux, macOS and other Unix-like systems:**
 
 ```sh
-shellcheck -s sh scripts/mysetup-scan.sh
+shellcheck -s sh scripts/mysetup-scan.sh scripts/keep-history.sh
 python3 -B tests/test_scan_sh.py
+python3 -B tests/test_keep_history.py
 sh scripts/mysetup-scan.sh > report.txt
 python3 -B tests/validate_report.py report.txt
 ```
 
-`shellcheck` checks the script as POSIX `sh`. `test_scan_sh.py` runs it on made-up computers: fake commands and files whose
+`shellcheck` checks the scan and the history tool as POSIX `sh`. `test_scan_sh.py` runs the scan on made-up computers: fake commands and files whose
 sources are full of planted serial numbers, hostnames and addresses, none of which may reach the report; it runs under every shell
 (dash, bash in POSIX mode, BusyBox sh, zsh, ksh, mksh, yash) and awk it finds. The last two lines scan the computer you are on and
 check its report against [docs/report-format.md](docs/report-format.md); inside WSL the script declines, as it does for members.
+`test_keep_history.py` runs the history tool with a made-up scan in a throwaway repository: a first commit, an unchanged run, a
+change, a scan that fails or stops halfway, a commit that fails, a Git that converts line endings, and the refusals.
 
 **Windows, in PowerShell:**
 
 ```powershell
 Invoke-ScriptAnalyzer -Path scripts\mysetup-scan.ps1 -Severity Warning,Error -ExcludeRule PSAvoidUsingWriteHost
+Invoke-ScriptAnalyzer -Path scripts\keep-history.ps1 -Severity Warning,Error -ExcludeRule PSAvoidUsingWriteHost
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\test_scan_ps1.ps1 -ReportPath made-up.txt
 python -B tests\validate_report.py made-up.txt
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\test_keep_history.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\mysetup-scan.ps1 | Set-Content -Encoding ascii report.txt
 python -B tests\validate_report.py report.txt
 ```
 
 `test_scan_ps1.ps1` does the same with a made-up computer, by standing in for Windows' classes; `-ReportPath` keeps its report for
-the check. The last two lines scan this computer with the members' own command.
+the check. `test_keep_history.ps1` tests the Windows history tool as `test_keep_history.py` does the other. The last two lines
+scan this computer with the members' own command.
 
 `-B` keeps Python from writing bytecode into `tests/`; `report.txt` and `made-up.txt` are ignored by Git.
 
@@ -359,7 +757,7 @@ The app has its own steps in [docs/app.md](docs/app.md#build-and-test).
 matcher; it runs in `php artisan tinker` in a checkout of the site (the file says how).
 
 A release of the scripts starts from a signed tag `v<version>` matching the scripts' version, with its notes in `docs/releases/`.
-The release workflow checks the version, attaches the two scripts and `SHA256SUMS`, attests them and drafts the release, which a
+The release workflow checks the version, attaches the two scripts, the two history tools and `SHA256SUMS`, attests them and drafts the release, which a
 person reads and publishes with `gh release edit v<version> --draft=false --latest=false`: the repository's latest release is
 the app's. Run by hand on a branch, it does the checks and stops before the attestation and the release. The app's
 releases start from a tag `app-v<version>` and have their own workflow ([docs/app.md](docs/app.md#releases)).
