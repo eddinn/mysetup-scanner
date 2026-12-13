@@ -207,6 +207,22 @@ $global:Computer.Win32_BaseBoard = $SavedBoard
 $global:Computer.Win32_PhysicalMemory = $SavedMemory
 $global:Computer.Win32_Processor = $SavedCpu
 
+# Windows numbers disks in the order it finds them, which can change from one start to the next: the same disks must give the
+# same report (docs/report-format.md).
+$Before = Get-ReportText (Invoke-Scan -Environment @{ PROCESSOR_ARCHITECTURE = 'AMD64'; PROCESSOR_ARCHITEW6432 = $null })
+$global:Computer.MSFT_PhysicalDisk = @($SavedDisks[2], $SavedDisks[1], $SavedDisks[0])
+$After = Get-ReportText (Invoke-Scan -Environment @{ PROCESSOR_ARCHITECTURE = 'AMD64'; PROCESSOR_ARCHITEW6432 = $null })
+Assert-That ($After -ceq $Before) 'the disks are listed in the same order whatever order Windows gives them'
+$global:Computer.MSFT_PhysicalDisk = $SavedDisks
+$SavedAdapters = $global:Computer.Win32_VideoController
+$Intel = New-Fake @{ Name = 'Intel(R) UHD Graphics 770'; PNPDeviceID = 'PCI\VEN_8086&DEV_4680&SUBSYS_86941043&REV_0C\3&FAKE-INSTANCE&0&10'; SystemName = 'FAKE-HOST' }
+$global:Computer.Win32_VideoController = @($SavedAdapters[0], $Intel)
+$Before = Get-ReportText (Invoke-Scan -Environment @{ PROCESSOR_ARCHITECTURE = 'AMD64'; PROCESSOR_ARCHITEW6432 = $null })
+$global:Computer.Win32_VideoController = @($Intel, $SavedAdapters[1], $SavedAdapters[0])
+$After = Get-ReportText (Invoke-Scan -Environment @{ PROCESSOR_ARCHITECTURE = 'AMD64'; PROCESSOR_ARCHITEW6432 = $null })
+Assert-That (($After -ceq $Before) -and $Before.Contains("gpu.0.pci=10de:2786`n") -and $Before.Contains("gpu.1.pci=8086:4680`n")) 'the graphics adapters are listed in the same order whatever order Windows gives them'
+$global:Computer.Win32_VideoController = $SavedAdapters
+
 # Nothing readable: still a whole report, saying so, and never a guess.
 $SavedAll = $global:Computer
 $global:Computer = @{}

@@ -5,6 +5,8 @@ package scan
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/eddinn/mysetup-scanner/internal/report"
@@ -133,8 +135,9 @@ func (h *Hardware) Report() *report.Report {
 	}
 
 	gpu := "no-source"
-	for n := range h.limit(len(h.GPUs), "graphics adapters") {
-		item := h.GPUs[n]
+	gpus := inOrder(h.GPUs, func(g GPU) string { return g.PCI + "\x1f" + g.Subsystem + "\x1f" + g.Vendor + "\x1f" + g.Model })
+	for n := range h.limit(len(gpus), "graphics adapters") {
+		item := gpus[n]
 		r.Set(fmt.Sprintf("gpu.%d.pci", n), item.PCI)
 		r.Set(fmt.Sprintf("gpu.%d.subsystem", n), item.Subsystem)
 		r.Set(fmt.Sprintf("gpu.%d.vendor", n), item.Vendor)
@@ -168,8 +171,11 @@ func (h *Hardware) Report() *report.Report {
 	}
 
 	storage := "no-source"
-	for n := range h.limit(len(h.Disks), "disks") {
-		d := h.Disks[n]
+	disks := inOrder(h.Disks, func(d Disk) string {
+		return d.Model + "\x1f" + strconv.FormatInt(d.Bytes, 10) + "\x1f" + d.Interface + "\x1f" + d.Media
+	})
+	for n := range h.limit(len(disks), "disks") {
+		d := disks[n]
 		r.Set(fmt.Sprintf("storage.%d.model", n), d.Model)
 		r.SetNumber(fmt.Sprintf("storage.%d.size_bytes", n), d.Bytes)
 		r.Set(fmt.Sprintf("storage.%d.interface", n), d.Interface)
@@ -186,6 +192,17 @@ func (h *Hardware) Report() *report.Report {
 	r.Capability("displays", "not-collected")
 
 	return r
+}
+
+// inOrder is a part's devices in the order of what they are (their key, compared byte by byte, as the scripts' sort does), not
+// in the system's order: Linux's disk names, Windows's and macOS's disk numbers and Windows's device list can change from one
+// start to the next, and the same computer must give the same report (docs/report-format.md). The hardware's own list is left
+// as it was read.
+func inOrder[T any](devices []T, key func(T) string) []T {
+	sorted := slices.Clone(devices)
+	slices.SortStableFunc(sorted, func(a, b T) int { return strings.Compare(key(a), key(b)) })
+
+	return sorted
 }
 
 // limit is the indexes of a part's devices to list, at most report.MaxItems, with a note when some are left out.

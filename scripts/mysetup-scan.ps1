@@ -229,19 +229,34 @@ if ($Processors.Count -gt 0) {
 }
 
 # Graphics. Only the IDs are taken from the device path; the rest of it is specific to this computer.
-# Virtual adapters (remote desktop, display software) sit under ROOT\ and are not parts of the build.
-$Number = 0
+# Virtual adapters (remote desktop, display software) sit under ROOT\ and are not parts of the build. Each adapter is a row of
+# PCI ID, subsystem and name, listed in the order of what they are (byte by byte, as the app does), not of Windows's device
+# list, which can change from one start to the next: the same computer must give the same report (docs/report-format.md).
+$Rows = New-Object System.Collections.ArrayList
 foreach ($Adapter in @(Get-Part 'Win32_VideoController' @('Name', 'PNPDeviceID'))) {
     $Device = [string]$Adapter.PNPDeviceID
     if ($Device -notmatch '^(PCI|ACPI)\\') { continue }
-    if ($Number -ge $MaxItems) { [void]$script:Notes.Add("Only the first $MaxItems graphics adapters are listed."); break }
+    $Pci = ''
+    $Subsystem = ''
     if ($Device -match '^PCI\\VEN_([0-9A-Fa-f]{4})&DEV_([0-9A-Fa-f]{4})') {
-        Write-Field "gpu.$Number.pci" ("{0}:{1}" -f $Matches[1].ToLowerInvariant(), $Matches[2].ToLowerInvariant())
+        $Pci = "{0}:{1}" -f $Matches[1].ToLowerInvariant(), $Matches[2].ToLowerInvariant()
     }
     if ($Device -match '&SUBSYS_([0-9A-Fa-f]{4})([0-9A-Fa-f]{4})') {
-        Write-Field "gpu.$Number.subsystem" ("{0}:{1}" -f $Matches[2].ToLowerInvariant(), $Matches[1].ToLowerInvariant())
+        $Subsystem = "{0}:{1}" -f $Matches[2].ToLowerInvariant(), $Matches[1].ToLowerInvariant()
     }
-    Write-Field "gpu.$Number.model" $Adapter.Name
+    [void]$Rows.Add(@($Pci, $Subsystem, [string]$Adapter.Name))
+}
+# The rows' positions are sorted, not the rows: given an array of arrays, PowerShell sorts a converted copy and keeps the original.
+$Keys = [string[]]@(foreach ($Row in $Rows) { $Row -join [char]0x1f })
+$Order = [int[]]@(for ($i = 0; $i -lt $Rows.Count; $i++) { $i })
+[Array]::Sort($Keys, $Order, [StringComparer]::Ordinal)
+$Number = 0
+foreach ($i in $Order) {
+    $Row = $Rows[$i]
+    if ($Number -ge $MaxItems) { [void]$script:Notes.Add("Only the first $MaxItems graphics adapters are listed."); break }
+    if ($Row[0]) { Write-Field "gpu.$Number.pci" $Row[0] }
+    if ($Row[1]) { Write-Field "gpu.$Number.subsystem" $Row[1] }
+    Write-Field "gpu.$Number.model" $Row[2]
     $Number++
 }
 if ($Number -gt 0) { $Capability.gpu = 'available' }
@@ -278,33 +293,39 @@ foreach ($Module in $Modules) {
 }
 if ($Number -gt 0) { $Capability.memory_modules = 'available' }
 
-# Storage: the Storage module's class, which knows NVMe and SSD, and then the older class.
-$Number = 0
+# Storage: the Storage module's class, which knows NVMe and SSD, and then the older class. Each disk is a row of model, size,
+# interface and media, listed in the order of what they are (byte by byte, as the other script and the app do), not of
+# Windows's disk numbers, which can change from one start to the next: the same computer must give the same report
+# (docs/report-format.md).
+$Rows = New-Object System.Collections.ArrayList
 $Disks = @(Get-Part 'MSFT_PhysicalDisk' @('FriendlyName', 'Model', 'Size', 'BusType', 'MediaType') 'root\Microsoft\Windows\Storage')
 foreach ($Disk in $Disks) {
     if (-not $Disk.Size) { continue }
     # 14 is a virtual disk, 15 a file-backed one: not parts of the build.
     if ([int]$Disk.BusType -eq 14 -or [int]$Disk.BusType -eq 15) { continue }
-    if ($Number -ge $MaxItems) { [void]$script:Notes.Add("Only the first $MaxItems disks are listed."); break }
-    $Name = if ($Disk.Model) { $Disk.Model } else { $Disk.FriendlyName }
-    Write-Field "storage.$Number.model" $Name
-    Write-Field "storage.$Number.size_bytes" ([string][uint64]$Disk.Size)
-    Write-Field "storage.$Number.interface" (Get-BusName $Disk.BusType)
-    switch ([int]$Disk.MediaType) {
-        3 { Write-Field "storage.$Number.media" 'hdd' }
-        4 { Write-Field "storage.$Number.media" 'ssd' }
-    }
-    $Number++
+    $Name = if ($Disk.Model) { [string]$Disk.Model } else { [string]$Disk.FriendlyName }
+    $Media = switch ([int]$Disk.MediaType) { 3 { 'hdd' } 4 { 'ssd' } default { '' } }
+    [void]$Rows.Add(@($Name, ([string][uint64]$Disk.Size), [string](Get-BusName $Disk.BusType), $Media))
 }
-if ($Number -eq 0) {
+if ($Rows.Count -eq 0) {
     foreach ($Disk in @(Get-Part 'Win32_DiskDrive' @('Model', 'Size', 'InterfaceType'))) {
         if (-not $Disk.Size) { continue }
-        if ($Number -ge $MaxItems) { [void]$script:Notes.Add("Only the first $MaxItems disks are listed."); break }
-        Write-Field "storage.$Number.model" $Disk.Model
-        Write-Field "storage.$Number.size_bytes" ([string][uint64]$Disk.Size)
-        Write-Field "storage.$Number.interface" (Get-InterfaceName ([string]$Disk.InterfaceType))
-        $Number++
+        [void]$Rows.Add(@([string]$Disk.Model, ([string][uint64]$Disk.Size), [string](Get-InterfaceName ([string]$Disk.InterfaceType)), ''))
     }
+}
+# Sorted as the graphics adapters are.
+$Keys = [string[]]@(foreach ($Row in $Rows) { $Row -join [char]0x1f })
+$Order = [int[]]@(for ($i = 0; $i -lt $Rows.Count; $i++) { $i })
+[Array]::Sort($Keys, $Order, [StringComparer]::Ordinal)
+$Number = 0
+foreach ($i in $Order) {
+    $Row = $Rows[$i]
+    if ($Number -ge $MaxItems) { [void]$script:Notes.Add("Only the first $MaxItems disks are listed."); break }
+    Write-Field "storage.$Number.model" $Row[0]
+    Write-Field "storage.$Number.size_bytes" $Row[1]
+    Write-Field "storage.$Number.interface" $Row[2]
+    if ($Row[3]) { Write-Field "storage.$Number.media" $Row[3] }
+    $Number++
 }
 if ($Number -gt 0) { $Capability.storage = 'available' }
 
