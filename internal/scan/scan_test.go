@@ -165,7 +165,7 @@ func TestLinuxWithoutUdevNeedsRootForModulesAndReadsTheFirmwareAsRoot(t *testing
 	text := h.Report().Text()
 	assertClean(t, h, text)
 	assertLines(t, text, "tested=no", "capability.memory_modules=unavailable", "capability.memory_modules.reason=needs-root",
-		"storage.0.model=WDC WD40EFRX-68N", "gpu.0.pci=10de:2204")
+		"storage.0.model=Samsung SSD 990 PRO 2TB", "storage.1.model=WDC WD40EFRX-68N", "gpu.0.pci=10de:2204")
 	if !strings.Contains(strings.Join(h.Notes, " "), "run the app again with sudo") || strings.Contains(text, "gpu.0.model") {
 		t.Fatalf("notes %v, report:\n%s", h.Notes, text)
 	}
