@@ -33,14 +33,19 @@ jobs:
         if: matrix.os == 'windows-2025'
         shell: powershell
         run: |
-          $found = Invoke-ScriptAnalyzer -Path scripts\mysetup-scan.ps1 -Severity Warning,Error -ExcludeRule PSAvoidUsingWriteHost
-          $found | Format-List RuleName, Line, Message
+          $found = @('scripts\mysetup-scan.ps1', 'scripts\keep-history.ps1') | ForEach-Object {
+            Invoke-ScriptAnalyzer -Path $_ -Severity Warning,Error -ExcludeRule PSAvoidUsingWriteHost
+          }
+          $found | Format-List ScriptName, RuleName, Line, Message
           if ($found) { exit 1 }
       - name: Made-up computer
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\test_scan_ps1.ps1 -ReportPath "$PWD\made-up.txt"
       - name: Its report
         run: python -B tests/validate_report.py made-up.txt
+      - name: The history tool, with a made-up scan
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\test_keep_history.ps1
       - name: This runner, with the member's command
         shell: powershell
         run: |
@@ -56,6 +61,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Made-up computers
         run: python3 -B tests/test_scan_sh.py
+      - name: The history tool, with a made-up scan
+        run: python3 -B tests/test_keep_history.py
       # A virtual machine, not a real Mac: this shows Apple's tools answer as expected, not real hardware.
       - name: This runner
         run: |
@@ -71,6 +78,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Made-up computers
         run: python3 -B tests/test_scan_sh.py
+      - name: The history tool, with a made-up scan
+        run: python3 -B tests/test_keep_history.py
       # A virtual machine on an ARM server: this shows the script reads an ARM system's sources, not real hardware.
       - name: This runner
         run: |

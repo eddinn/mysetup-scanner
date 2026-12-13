@@ -5,7 +5,7 @@ it is plain text a person can read before sending. `tests/validate_report.py` ch
 
 ```
 mysetup-report 1
-source=script-sh/0.2.0
+source=script-sh/0.3.0
 tested=yes
 os.family=linux
 os.name=debian
@@ -59,6 +59,12 @@ The values above are made up.
   value is not known; it is never replaced by a guess (ADR-003).
 - Values are printable ASCII, at most 120 characters. Anything else is removed before printing.
 - `N` counts from 0, with no gaps within a part, and at most 64 of each part. The same `N` is the same device.
+- The same computer gives the same report, byte for byte, until its hardware, its system or the scanner changes. A report
+  holds no time, date or other value that changes by itself, its fields come in a fixed order, and its devices in an order
+  that stays the same while the hardware does: by what they are, or by a fixed place such as the PCI slot or the memory
+  slot, never by a name or number the system gives at start-up (Linux's disk names, Windows's and macOS's disk numbers and
+  Windows's device list can change from one start to the next). So a member can keep their reports in a Git repository and
+  see a change only when something changed. `N` therefore says nothing about a device but its place in the report.
 
 ## Fields
 

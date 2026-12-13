@@ -38,7 +38,7 @@ PLANTED = [
     "12345678-1234-1234-1234-123456789abc",
 ]
 
-REQUIRED_TOOLS = ["awk", "tr", "id"]
+REQUIRED_TOOLS = ["awk", "tr", "id", "sort"]
 
 
 def available_shells() -> list[list[str]]:
@@ -276,7 +276,7 @@ def desktop(awk: str | None = None) -> Computer:
 
 
 DESKTOP_REPORT = """mysetup-report 1
-source=script-sh/0.2.0
+source=script-sh/0.3.0
 tested=yes
 os.family=linux
 os.name=debian
@@ -304,17 +304,17 @@ memory.0.type=DDR4
 memory.0.form=DIMM
 memory.1.size_mb=16384
 memory.1.form=SODIMM
-storage.0.model=WDC WD40EFRX-68N32N0
-storage.0.size_bytes=4000787030016
-storage.0.interface=sata
-storage.0.media=hdd
-storage.1.model=Samsung SSD 970 EVO 1TB
-storage.1.size_bytes=1000204886016
-storage.1.interface=nvme
-storage.1.media=ssd
-storage.2.model=USB Flash Disk
-storage.2.size_bytes=32000000000
-storage.2.interface=usb
+storage.0.model=Samsung SSD 970 EVO 1TB
+storage.0.size_bytes=1000204886016
+storage.0.interface=nvme
+storage.0.media=ssd
+storage.1.model=USB Flash Disk
+storage.1.size_bytes=32000000000
+storage.1.interface=usb
+storage.2.model=WDC WD40EFRX-68N32N0
+storage.2.size_bytes=4000787030016
+storage.2.interface=sata
+storage.2.media=hdd
 capability.cpu=available
 capability.gpu=available
 capability.motherboard=available
@@ -544,8 +544,8 @@ class Reports(Base):
         self.assertEqual(report.fields["cpu.cores"], "1")
         self.assertEqual(report.fields["gpu.0.pci"], "1002:1638")
         self.assertNotIn("gpu.0.model", report.fields)
-        models = {report.fields["storage.0.model"], report.fields["storage.1.model"]}
-        self.assertEqual(models, {"ST4000DM004-2CV1", "WD Blue SN570"})
+        self.assertEqual(report.fields["storage.0.model"], "ST4000DM004-2CV1")
+        self.assertEqual(report.fields["storage.1.model"], "WD Blue SN570")
         self.assertNotIn("storage.2.model", report.fields)
         self.assertEqual(report.fields["capability.memory_modules"], "unavailable")
         self.assertEqual(report.fields["capability.memory_modules.reason"], "needs-root")
@@ -623,9 +623,10 @@ class Reports(Base):
         self.assertEqual(report.fields["environment"], "physical")
         self.assertEqual(report.fields["cpu.vendor"], "Intel")
         self.assertEqual(report.fields["cpu.cores"], "6")
-        self.assertEqual(report.fields["gpu.0.pci"], "8086:3e9b")
-        self.assertEqual(report.fields["gpu.0.vendor"], "Intel")
-        self.assertEqual(report.fields["gpu.1.model"], "AMD Radeon Pro 5300M")
+        # In the order of what they are: by name, so AMD before Intel.
+        self.assertEqual(report.fields["gpu.0.model"], "AMD Radeon Pro 5300M")
+        self.assertEqual(report.fields["gpu.1.pci"], "8086:3e9b")
+        self.assertEqual(report.fields["gpu.1.vendor"], "Intel")
         self.assertEqual(report.fields["motherboard.model"], "MacBookPro16,1")
         self.assertEqual([report.fields["system.vendor"], report.fields["system.model"]], ["Apple", "MacBookPro16,1"])
         self.assertEqual(report.fields["memory.total_mb"], "16384")
@@ -860,12 +861,63 @@ class Values(Base):
         self.assertNotIn("storage.64.model", report.fields)
         self.assertIn("Only the first 64 disks", result.stderr)
 
+    def test_card_numbers_do_not_change_the_order(self) -> None:
+        # A board's graphics outside PCI are numbered as the kernel finds them (a Raspberry Pi 5 has two), which can change
+        # from one start to the next: the same graphics must give the same report.
+        v3d = "DRIVER=v3d\nOF_COMPATIBLE_0=brcm,2712-v3d\nOF_COMPATIBLE_N=1\n"
+        vc4 = "DRIVER=vc4-drm\nOF_COMPATIBLE_0=brcm,bcm2712-vc6\nOF_COMPATIBLE_N=1\n"
+        reports = []
+        for cards in ((v3d, vc4), (vc4, v3d)):
+            computer = raspberry_pi()
+            for n, uevent in enumerate(cards):
+                computer.file(f"sys/class/drm/card{n}/device/uevent", uevent)
+            result = self.scan(computer)
+            self.assertEqual(problems(result.stdout), [])
+            reports.append(result.stdout)
+        self.assertEqual(reports[0], reports[1])
+        fields = Report(reports[0]).fields
+        self.assertEqual((fields["gpu.0.model"], fields["gpu.1.model"]), ("brcm,2712-v3d", "brcm,bcm2712-vc6"))
+
+    def test_mac_graphics_are_in_the_order_of_what_they_are(self) -> None:
+        # system_profiler lists graphics as macOS found them; the same two must give the same report either way round.
+        intel = "    Intel UHD Graphics 630:\n\n      Chipset Model: Intel UHD Graphics 630\n      Vendor: Intel (0x8086)\n      Device ID: 0x3e9b\n"
+        amd = "    AMD Radeon Pro 5300M:\n\n      Chipset Model: AMD Radeon Pro 5300M\n      Vendor: AMD (0x1002)\n      Device ID: 0x7340\n"
+        reports = []
+        for cards in ((intel, amd), (amd, intel)):
+            computer = mac_intel()
+            computer.command("system_profiler", {"SPDisplaysDataType": "Graphics/Displays:\n\n" + "\n".join(cards), "SPMemoryDataType": ""},
+                             default="Serial Number (system): FAKE-SERIAL\n")
+            result = self.scan(computer)
+            self.assertEqual(problems(result.stdout), [])
+            reports.append(result.stdout)
+        self.assertEqual(reports[0], reports[1])
+        fields = Report(reports[0]).fields
+        self.assertEqual((fields["gpu.0.model"], fields["gpu.1.model"]), ("AMD Radeon Pro 5300M", "Intel UHD Graphics 630"))
+        self.assertEqual(fields["gpu.1.pci"], "8086:3e9b")
+
+    def test_disk_names_do_not_change_the_order(self) -> None:
+        # Linux names disks in the order it finds them, which can change from one start to the next: the same disks must
+        # give the same report (docs/report-format.md).
+        blue = 'TYPE="disk" MODEL="WD Blue SN570 1TB" SIZE="1000204886016" TRAN="nvme" ROTA="0"'
+        pro = 'TYPE="disk" MODEL="Samsung SSD 990 PRO 2TB" SIZE="2000398934016" TRAN="nvme" ROTA="0"'
+        reports = []
+        # lsblk lists disks by name: with the names swapped, the same two disks come in the other order.
+        for disks in ((blue, pro), (pro, blue)):
+            computer = desktop()
+            computer.command("lsblk", {LSBLK_ARGUMENTS: "".join(f'NAME="nvme{n}n1" {disk}\n' for n, disk in enumerate(disks))})
+            result = self.scan(computer)
+            self.assertEqual(problems(result.stdout), [])
+            reports.append(result.stdout)
+        self.assertEqual(reports[0], reports[1])
+        self.assertEqual(Report(reports[0]).fields["storage.0.model"], "Samsung SSD 990 PRO 2TB")
+
 
 class Behaviour(Base):
     def test_help_version_and_refusals(self) -> None:
         computer = self.keep(desktop())
         self.assertIn("--with-root", computer.run("--help").stdout)
-        self.assertIn("0.2.0", computer.run("--version").stdout)
+        version = re.search(r"^VERSION=(.+)$", SCRIPT.read_text(), re.M).group(1)
+        self.assertEqual(computer.run("--version").stdout, f"mysetup-scan {version}\n")
         refused = computer.run("--nonsense")
         self.assertEqual(refused.returncode, 2)
         self.assertEqual(refused.stdout, "")

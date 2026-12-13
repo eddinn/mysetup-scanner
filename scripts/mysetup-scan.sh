@@ -18,7 +18,7 @@
 
 set -u
 
-VERSION=0.2.0
+VERSION=0.3.0
 MAX_ITEMS=64
 WITH_ROOT=no
 NOTES=''
@@ -203,9 +203,12 @@ normal_cpu_vendor() {
     esac
 }
 
-# Disks read as MODEL<US>BYTES<US>INTERFACE<US>MEDIA, one per line.
+# Disks read as MODEL<US>BYTES<US>INTERFACE<US>MEDIA, one per line, listed in the order of what they are (byte by byte), not
+# the system's: Linux's disk names and macOS's and FreeBSD's disk numbers can change from one start to the next, and the same
+# computer must give the same report (docs/report-format.md).
 emit_storage_rows() {
     _n=0
+    _sorted=$(printf '%s\n' "$1" | LC_ALL=C sort)
     while IFS=$US read -r _model _bytes _interface _media; do
         [ -n "$_model$_bytes" ] || continue
         if [ "$_n" -ge "$MAX_ITEMS" ]; then
@@ -218,7 +221,7 @@ emit_storage_rows() {
         emit "storage.$_n.media" "$_media"
         _n=$((_n + 1))
     done <<EOF
-$1
+$_sorted
 EOF
     if [ "$_n" -gt 0 ]; then CAP_STORAGE=available; fi
 }
@@ -447,15 +450,24 @@ read_gpu_linux() {
         note "Graphics are listed by PCI ID only. To add their names, run: $(install_command pciutils)"
     fi
 
-    # Graphics that are not on PCI, as on many ARM boards: what the device tree calls them.
+    # Graphics that are not on PCI, as on many ARM boards: what the device tree calls them, listed by name (byte by byte), as
+    # the card numbers can change from one start to the next (docs/report-format.md).
+    _names=''
     for _card in "$ROOT"/sys/class/drm/card[0-9] "$ROOT"/sys/class/drm/card[0-9][0-9]; do
         [ -r "$_card/device/uevent" ] || continue
         [ -z "$(field '=' PCI_ID <"$_card/device/uevent")" ] || continue
         _name=$(field '=' OF_COMPATIBLE_0 <"$_card/device/uevent")
         [ -n "$_name" ] || continue
+        _names="$_names$_name
+"
+    done
+    while IFS= read -r _name; do
+        [ -n "$_name" ] || continue
         emit "gpu.$_n.model" "$_name"
         _n=$((_n + 1))
-    done
+    done <<EOF
+$(printf '%s' "$_names" | LC_ALL=C sort)
+EOF
 
     if [ "$_n" -gt 0 ]; then CAP_GPU=available; fi
 }
@@ -669,7 +681,8 @@ read_macos() {
     emit cpu.threads "$(sysctl -n hw.logicalcpu 2>/dev/null)"
     [ -z "$_model" ] || CAP_CPU=available
 
-    # Only these three keys; the "Displays" entries below them hold serial numbers.
+    # Only these three keys; the "Displays" entries below them hold serial numbers. In the order of what they are (by name), as
+    # disks are, so the same graphics give the same report (docs/report-format.md).
     _rows=$(system_profiler SPDisplaysDataType 2>/dev/null | awk -v us="$US" '
         function flush() {
             if (model != "") print model us name us vendor us device
@@ -704,7 +717,7 @@ read_macos() {
         if [ -n "$_vendor" ] && [ -n "$_device" ]; then emit "gpu.$_n.pci" "$_vendor:$_device"; fi
         _n=$((_n + 1))
     done <<EOF
-$_rows
+$(printf '%s\n' "$_rows" | LC_ALL=C sort)
 EOF
     [ "$_n" -eq 0 ] || CAP_GPU=available
 
@@ -1011,7 +1024,7 @@ main() {
         esac
     done
 
-    for _tool in awk tr uname id; do
+    for _tool in awk tr uname id sort; do
         if ! have "$_tool"; then
             printf 'mysetup-scan: this system has no %s, which the scan needs.\n' "$_tool" >&2
             return 3

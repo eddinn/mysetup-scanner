@@ -99,8 +99,8 @@ func TestLinuxReadsItsOwnFilesAndNothingPrivate(t *testing.T) {
 		"motherboard.vendor=ASUSTeK COMPUTER INC.", "motherboard.model=ROG STRIX X670E-E GAMING WIFI", "memory.total_mb=31890",
 		"memory.0.size_mb=16384", "memory.0.maker=Corsair", "memory.0.part=CMK32GX5M2B6000C30", "memory.0.speed_mts=6000",
 		"memory.0.configured_speed_mts=6000", "memory.0.type=DDR5", "memory.0.form=DIMM",
-		"storage.0.model=WDC WD40EFRX-68N32N0", "storage.0.size_bytes=4000787030016", "storage.0.interface=sata", "storage.0.media=hdd",
-		"storage.1.model=Samsung SSD 990 PRO 2TB", "storage.1.size_bytes=2000398934016", "storage.1.interface=nvme", "storage.1.media=ssd",
+		"storage.0.model=Samsung SSD 990 PRO 2TB", "storage.0.size_bytes=2000398934016", "storage.0.interface=nvme", "storage.0.media=ssd",
+		"storage.1.model=WDC WD40EFRX-68N32N0", "storage.1.size_bytes=4000787030016", "storage.1.interface=sata", "storage.1.media=hdd",
 		"capability.memory_modules=available", "capability.configured_memory=available", "capability.displays.reason=not-collected")
 	if strings.Contains(text, "memory.1.") || strings.Contains(text, "storage.2.") || len(h.Notes) != 0 {
 		t.Fatalf("an empty slot, a loop device or a note came through:\n%s\n%v", text, h.Notes)
@@ -165,7 +165,7 @@ func TestLinuxWithoutUdevNeedsRootForModulesAndReadsTheFirmwareAsRoot(t *testing
 	text := h.Report().Text()
 	assertClean(t, h, text)
 	assertLines(t, text, "tested=no", "capability.memory_modules=unavailable", "capability.memory_modules.reason=needs-root",
-		"storage.0.model=WDC WD40EFRX-68N", "gpu.0.pci=10de:2204")
+		"storage.0.model=Samsung SSD 990 PRO 2TB", "storage.1.model=WDC WD40EFRX-68N", "gpu.0.pci=10de:2204")
 	if !strings.Contains(strings.Join(h.Notes, " "), "run the app again with sudo") || strings.Contains(text, "gpu.0.model") {
 		t.Fatalf("notes %v, report:\n%s", h.Notes, text)
 	}
@@ -222,8 +222,9 @@ func TestWindowsReadsTheFirmwareAndDevicesWithoutPrivateParts(t *testing.T) {
 		"gpu.0.model=NVIDIA GeForce RTX 4070 Ti", "motherboard.model=ROG STRIX X670E-E", "memory.total_mb=65292", "memory.0.size_mb=32768",
 		"system.vendor=Micro-Star International Co., Ltd.", "system.model=GL65 Leopard 9SCSR", "system.family=GL", "system.version=REV:1.0",
 		"system.sku=16R3.1", "system.chassis=notebook",
-		"storage.0.interface=nvme", "storage.0.media=ssd", "storage.1.model=Portable SSD T5", "storage.1.interface=usb")
-	if strings.Contains(text, "gpu.1.") || strings.Contains(text, "storage.2.") || strings.Contains(text, "storage.1.media") {
+		"storage.0.model=Portable SSD T5", "storage.0.interface=usb", "storage.1.model=Samsung SSD 980 PRO 1TB", "storage.1.interface=nvme",
+		"storage.1.media=ssd")
+	if strings.Contains(text, "gpu.1.") || strings.Contains(text, "storage.2.") || strings.Contains(text, "storage.0.media") {
 		t.Fatalf("a virtual adapter or disk, or a USB disk's media, came through:\n%s", text)
 	}
 
@@ -231,6 +232,34 @@ func TestWindowsReadsTheFirmwareAndDevicesWithoutPrivateParts(t *testing.T) {
 	if h := ReadWindows(src); h.Environment != "unknown" || h.Board.Model != "" || len(h.Notes) == 0 {
 		t.Fatalf("without the firmware table: %+v", h)
 	}
+}
+
+// The system's device order can change from one start to the next (Linux's disk names, Windows's and macOS's disk numbers,
+// Windows's device list): the same devices must give the same report (docs/report-format.md), and the hardware's own list is left as it was read.
+func TestTheSameDevicesGiveTheSameReportInAnyOrder(t *testing.T) {
+	blue := Disk{Model: "WD Blue SN570 1TB", Bytes: 1000204886016, Interface: "nvme", Media: "ssd"}
+	pro := Disk{Model: "Samsung SSD 990 PRO 2TB", Bytes: 2000398934016, Interface: "nvme", Media: "ssd"}
+	first := Hardware{Family: "linux", Disks: []Disk{blue, pro}}
+	second := Hardware{Family: "linux", Disks: []Disk{pro, blue}}
+	text := first.Report().Text()
+	if other := second.Report().Text(); other != text {
+		t.Fatalf("the same disks in another order gave another report:\n%s\n%s", text, other)
+	}
+	assertLines(t, text, "storage.0.model=Samsung SSD 990 PRO 2TB", "storage.1.model=WD Blue SN570 1TB")
+	if first.Disks[0] != blue {
+		t.Fatalf("the report reordered the hardware's own list: %+v", first.Disks)
+	}
+
+	// Windows's device list is in no fixed order either.
+	nvidia := GPU{PCI: "10de:2786", Subsystem: "1043:8943", Model: "NVIDIA GeForce RTX 4070"}
+	intel := GPU{PCI: "8086:4680", Subsystem: "1043:8694", Model: "Intel(R) UHD Graphics 770"}
+	first = Hardware{Family: "windows", GPUs: []GPU{intel, nvidia}}
+	second = Hardware{Family: "windows", GPUs: []GPU{nvidia, intel}}
+	text = first.Report().Text()
+	if other := second.Report().Text(); other != text {
+		t.Fatalf("the same graphics adapters in another order gave another report:\n%s\n%s", text, other)
+	}
+	assertLines(t, text, "gpu.0.pci=10de:2786", "gpu.1.pci=8086:4680")
 }
 
 func TestMacOSReadsByExactKey(t *testing.T) {
