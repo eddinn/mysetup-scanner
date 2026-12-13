@@ -116,7 +116,7 @@ message box.
    the app. The third unpacks it. The fourth starts it:
 
    ```sh
-   cd "$(xdg-user-dir DOWNLOAD 2>/dev/null || echo ~/Downloads)"
+   cd "$(xdg-user-dir DOWNLOAD 2>/dev/null | grep -vxF "$HOME" || echo ~/Downloads)"
    curl -fLO https://github.com/eddinn/mysetup-scanner/releases/download/app-v0.4.0/mysetup-scan-linux-x86-64.tar.gz
    tar -xzf mysetup-scan-linux-x86-64.tar.gz
    ./mysetup-scan-linux-x86-64/mysetup-scan --cli
@@ -224,7 +224,7 @@ since that would skip the reading. Your build page on MySetup serves the same fi
    the second runs the script and puts its report in a file there; the third opens that file in your text editor:
 
    ```sh
-   cd "$(xdg-user-dir DOWNLOAD 2>/dev/null || echo ~/Downloads)"
+   cd "$(xdg-user-dir DOWNLOAD 2>/dev/null | grep -vxF "$HOME" || echo ~/Downloads)"
    sh mysetup-scan.sh > mysetup-report.txt
    xdg-open mysetup-report.txt
    ```
