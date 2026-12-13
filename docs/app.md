@@ -9,7 +9,7 @@ on staging and his go). Since 0.3.0 it sends without a code, and MySetup answers
 and chooses the build: one tab instead of three (MySetup's `docs/scanner/design.md`, One tab; the operator's go of 2026-11-24).
 Code signing comes after stage 2. The current release is `app-v0.4.0` (2026-12-13, on the operator's go): the same computer
 gives the same report, byte for byte, so the scripts' history tool can run the app ([Keep your own history](../README.md#keep-your-own-history)).
-Its development builds of a44f947 ran on Proxmox VE 9, Debian 13, Arch Linux and Windows 11, each giving the same bytes twice
+Its development builds of 4c7729f (the commit's ID before the history was rewritten on 2026-12-13 was a44f947) ran on Proxmox VE 9, Debian 13, Arch Linux and Windows 11, each giving the same bytes twice
 and, run by the history tool, one commit and then none. `app-v0.3.0` (2026-11-25, after the operator's test on staging of its
 development builds on Windows and Linux: "both win and linux work great, streamlined and simple") brought sending without a code;
 `app-v0.2.0` (2026-11-13) sent with a code, and `app-v0.1.0` (2026-11-12) could not send. The member's steps, for each system and
