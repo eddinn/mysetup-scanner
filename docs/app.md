@@ -257,7 +257,9 @@ development build). Windows gets the program itself
 `mysetup-scan`, already executable, and a short `README.txt`. A browser download never keeps the permission to run, but an
 extracted archive does, so the program can be double-clicked. The workflow attaches the four files and `SHA256SUMS`, attests them,
 and drafts the release, which a person reads and publishes. A tag with a pre-release part, such as `-rc.1`, becomes a pre-release,
-which never takes the repository's "latest release" from the scripts. The app is not code-signed yet (the operator's decision of
+which never becomes the repository's "latest release". A stable app release does, as the main download, published with
+`gh release edit app-v<version> --repo eddinn/mysetup-scanner --draft=false --latest` (the scripts' releases are published with
+`--latest=false`). Until 2026-12-13 the scripts' release held it, so app-v0.3.0 was marked by hand that day. The app is not code-signed yet (the operator's decision of
 2026-11-11: unsigned until stage 2 is stable), so Windows SmartScreen warns about it.
 
 Anyone can rebuild a release and compare the bytes. Use the Go version in `go.mod` (1.27.3), bash, GNU tar and gzip, and the
