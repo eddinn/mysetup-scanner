@@ -26,3 +26,5 @@ nothing.
 
 Each file comes with `SHA256SUMS` and GitHub's attestation that it was built from this repository at this tag. The app is not
 code-signed yet, so Windows SmartScreen warns about it: click **More info**, then **Run anyway**.
+
+**All changes since app-v0.2.0:** [app-v0.2.0...app-v0.3.0](https://github.com/eddinn/mysetup-scanner/compare/app-v0.2.0...app-v0.3.0), every commit and changed file between the two tags.

@@ -790,7 +790,8 @@ The app has its own steps in [docs/app.md](docs/app.md#build-and-test).
 `tools/measure-matches.php` measures how often real reports' parts match the MySetup catalogue, through the site's own parser and
 matcher; it runs in `php artisan tinker` in a checkout of the site (the file says how).
 
-A release of the scripts starts from a signed tag `v<version>` matching the scripts' version, with its notes in `docs/releases/`.
+A release of the scripts starts from a signed tag `v<version>` matching the scripts' version, with its notes in `docs/releases/`,
+which end with the link to every change since the scripts' release before (`compare/v<before>...v<version>`).
 The release workflow checks the version, attaches the two scripts, the two history tools and `SHA256SUMS`, attests them and drafts the release, which a
 person reads and publishes with `gh release edit v<version> --draft=false --latest=false`: the repository's latest release is
 the app's. Run by hand on a branch, it does the checks and stops before the attestation and the release. The app's

@@ -79,3 +79,5 @@ numbers, file paths, file names, network names or other software. The report for
 [docs/report-format.md](https://github.com/eddinn/mysetup-scanner/blob/app-v0.1.0-beta.2/docs/report-format.md).
 
 Licence: Apache-2.0.
+
+**The first release of the app:** [its files at this tag](https://github.com/eddinn/mysetup-scanner/tree/app-v0.1.0-beta.2).

@@ -83,3 +83,5 @@ numbers, file paths, file names, network names or other software. The report for
 [docs/report-format.md](https://github.com/eddinn/mysetup-scanner/blob/app-v0.1.0-beta.3/docs/report-format.md).
 
 Licence: Apache-2.0.
+
+**All changes since app-v0.1.0-beta.2:** [app-v0.1.0-beta.2...app-v0.1.0-beta.3](https://github.com/eddinn/mysetup-scanner/compare/app-v0.1.0-beta.2...app-v0.1.0-beta.3), every commit and changed file between the two tags.

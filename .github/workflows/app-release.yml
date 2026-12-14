@@ -40,6 +40,8 @@ jobs:
           grep -qx "const Version = \"${base}\"" internal/scan/hardware.go
           grep -qx "const Prerelease = \"${pre}\"" internal/scan/hardware.go
           test -s "docs/releases/${GITHUB_REF_NAME}.md"
+          # The notes end with the link to every change since the release before (docs/releases, any of them).
+          grep -q "/compare/[^)]*\.\.\.${GITHUB_REF_NAME})" "docs/releases/${GITHUB_REF_NAME}.md"
           if [ -n "$pre" ]; then echo "KIND=--prerelease --latest=false" >> "$GITHUB_ENV"; else echo "KIND=" >> "$GITHUB_ENV"; fi
 
       # tools/build-release.sh, which the homelab's CI runs for every push too: each download built twice and refused if the bytes

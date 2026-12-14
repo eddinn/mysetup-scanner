@@ -35,6 +35,8 @@ jobs:
           grep -qx "VERSION=${version}" scripts/mysetup-scan.sh
           grep -qx "\$Version = '${version}'" scripts/mysetup-scan.ps1
           test -s "docs/releases/v${version}.md"
+          # The notes end with the link to every change since the release before (docs/releases, any of them).
+          grep -q "/compare/[^)]*\.\.\.v${version})" "docs/releases/v${version}.md"
           echo "VERSION=${version}" >> "$GITHUB_ENV"
 
       - name: Collect the files and their checksums
