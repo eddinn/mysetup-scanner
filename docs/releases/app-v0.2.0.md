@@ -183,3 +183,5 @@ the computer, its chassis or any part, asset tags, file paths, file names, netwo
 [docs/report-format.md](https://github.com/eddinn/mysetup-scanner/blob/app-v0.2.0/docs/report-format.md).
 
 Licence: Apache-2.0.
+
+**All changes since app-v0.1.0:** [app-v0.1.0...app-v0.2.0](https://github.com/eddinn/mysetup-scanner/compare/app-v0.1.0...app-v0.2.0), every commit and changed file between the two tags.

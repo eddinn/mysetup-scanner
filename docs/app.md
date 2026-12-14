@@ -252,7 +252,8 @@ page's own Done ends the app. Then `tools/check-send.sh` checks sending there.
 ## Releases
 
 A release starts from a signed tag `app-v<version>`, such as `app-v0.1.0`, matching `Version` and `Prerelease` in
-[internal/scan/hardware.go](../internal/scan/hardware.go), with its notes in `docs/releases/`. The workflow
+[internal/scan/hardware.go](../internal/scan/hardware.go), with its notes in `docs/releases/`, which end with the link to
+every change since the app's release before (`compare/app-v<before>...app-v<version>`). The workflow
 [`app-release.yml`](../.github/workflows/app-release.yml) checks the version and runs
 [`tools/build-release.sh`](../tools/build-release.sh), which the homelab's CI also runs for every push. That script builds Windows
 and Linux for x86-64 and ARM twice and fails if the bytes differ, or if a program names any MySetup but `https://mysetup.is` (a
